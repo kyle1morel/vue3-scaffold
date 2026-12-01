@@ -23,21 +23,23 @@ function mountGroup(props: Record<string, unknown> = {}) {
 // Tests
 
 describe('Accordion', () => {
-  it('shows its content once expanded', async () => {
+  it('keeps its content hidden on the page until expanded', async () => {
     const wrapper = mount(Accordion, {
       props: { label: 'What is it?', open: false },
       slots: { default: () => 'An answer' }
     });
     const button = wrapper.find('button');
+    const panel = () => wrapper.find('.bcds-accordion-panel');
 
     expect(button.attributes('aria-expanded')).toBe('false');
-    expect(wrapper.text()).not.toContain('An answer');
+    expect(panel().text()).toBe('An answer');
+    expect(panel().attributes('hidden')).toBeDefined();
 
     await button.trigger('click');
     await wrapper.setProps({ open: wrapper.emitted<[boolean]>('update:open')![0]![0] });
 
     expect(button.attributes('aria-expanded')).toBe('true');
-    expect(wrapper.text()).toContain('An answer');
+    expect(panel().attributes('hidden')).toBeUndefined();
   });
 });
 

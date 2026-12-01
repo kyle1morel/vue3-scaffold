@@ -36,8 +36,11 @@ const parts = computed(() =>
     ? { content: AccordionContent, root: AccordionItem, trigger: AccordionTrigger }
     : { content: CollapsibleContent, root: CollapsibleRoot, trigger: CollapsibleTrigger }
 );
+// Collapsed content stays on the page, hidden, so fields inside keep their values.
 const rootProps = computed(() =>
-  group ? { value: value ?? id } : { open: open.value, 'onUpdate:open': (expanded: boolean) => (open.value = expanded) }
+  group
+    ? { value: value ?? id }
+    : { open: open.value, unmountOnHide: false, 'onUpdate:open': (expanded: boolean) => (open.value = expanded) }
 );
 </script>
 
@@ -98,7 +101,7 @@ const rootProps = computed(() =>
     background-color: var(--surface-color-menus-hover);
   }
 
-  .bcds-accordion-panel {
+  .bcds-accordion-panel:not([hidden]) {
     display: flex;
     align-items: flex-start;
     gap: var(--layout-margin-small);

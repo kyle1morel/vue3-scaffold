@@ -48,6 +48,7 @@ function update(value: string | string[] | undefined) {
     :disabled
     :model-value
     :type="multiple ? 'multiple' : 'single'"
+    :unmount-on-hide="false"
     @update:model-value="update"
   >
     <slot />
