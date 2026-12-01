@@ -58,6 +58,8 @@ onMounted(() => load());
   <DataTable
     v-model:page="page"
     v-model:page-size="pageSize"
+    :label="t('views.submissions.title')"
+    lazy
     :loading
     paginator
     row-key="id"

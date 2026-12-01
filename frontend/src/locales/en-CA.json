@@ -30,7 +30,9 @@
       "pageLink": "Page {page}",
       "pageSize": "Rows per page",
       "pagination": "Pagination",
-      "previous": "Previous page"
+      "previous": "Previous page",
+      "range": "{first}–{last} of {total}",
+      "select": "Select"
     },
     "datePicker": {
       "chooseMonth": "{month}, choose a month",
