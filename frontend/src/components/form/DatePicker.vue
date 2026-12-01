@@ -2,6 +2,7 @@
 import { useField } from 'vee-validate';
 
 import BcdsDatePicker from '@/components/bcds/DatePicker.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 // Props
 const {
@@ -11,8 +12,8 @@ const {
   label = undefined,
   maxValue = undefined,
   name,
-  readonly = false,
-  required = false
+  readonly = undefined,
+  required = undefined
 } = defineProps<{
   description?: string;
   disabled?: boolean;
@@ -25,6 +26,11 @@ const {
 }>();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<Date | null | undefined>(() => name);
 </script>
 
@@ -38,8 +44,8 @@ const { errorMessage, handleBlur, value } = useField<Date | null | undefined>(()
     :label
     :max-value
     :name
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     @blur="handleBlur"
   />
 </template>

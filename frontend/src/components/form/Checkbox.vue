@@ -2,6 +2,7 @@
 import { useField } from 'vee-validate';
 
 import BcdsCheckbox from '@/components/bcds/Checkbox.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 // Props
 const {
@@ -9,8 +10,8 @@ const {
   disabled = false,
   label = undefined,
   name,
-  readonly = false,
-  required = false
+  readonly = undefined,
+  required = undefined
 } = defineProps<{
   description?: string;
   disabled?: boolean;
@@ -21,6 +22,11 @@ const {
 }>();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<boolean | undefined>(() => name);
 </script>
 
@@ -32,8 +38,8 @@ const { errorMessage, handleBlur, value } = useField<boolean | undefined>(() => 
     :error-message="errorMessage"
     :label
     :name
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     @blur="handleBlur"
   />
 </template>

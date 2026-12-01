@@ -2,6 +2,7 @@
 import { useField } from 'vee-validate';
 
 import BcdsSelect from '@/components/bcds/Select.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 import type { SelectItemProps, SelectSectionProps } from '@/components/bcds';
 
@@ -15,8 +16,8 @@ const {
   name,
   overflow = 'wrap',
   placeholder = undefined,
-  readonly = false,
-  required = false,
+  readonly = undefined,
+  required = undefined,
   sections = undefined,
   selectionMode = 'single',
   size = 'medium'
@@ -37,6 +38,11 @@ const {
 }>();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<string | number | (string | number)[] | null>(() => name);
 </script>
 
@@ -52,8 +58,8 @@ const { errorMessage, handleBlur, value } = useField<string | number | (string |
     :name
     :overflow
     :placeholder
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     :sections
     :selection-mode
     :size

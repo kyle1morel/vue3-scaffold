@@ -3,6 +3,7 @@ import { vMaska } from 'maska/vue';
 import { useField } from 'vee-validate';
 
 import BcdsTextField from '@/components/bcds/TextField.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 // Props
 const {
@@ -12,8 +13,8 @@ const {
   mask,
   name,
   placeholder = undefined,
-  readonly = false,
-  required = false
+  readonly = undefined,
+  required = undefined
 } = defineProps<{
   description?: string;
   disabled?: boolean;
@@ -27,6 +28,11 @@ const {
 }>();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<string | undefined>(() => name);
 
 // Actions
@@ -47,8 +53,8 @@ function update(text?: string) {
     :label
     :name
     :placeholder
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     @blur="handleBlur"
     @update:model-value="update"
   />

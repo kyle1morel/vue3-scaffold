@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 
 import BcdsButton from '@/components/bcds/Button.vue';
 import BcdsTextField from '@/components/bcds/TextField.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 // Props
 const {
@@ -13,8 +14,8 @@ const {
   label = undefined,
   name,
   placeholder = undefined,
-  readonly = false,
-  required = false
+  readonly = undefined,
+  required = undefined
 } = defineProps<{
   description?: string;
   disabled?: boolean;
@@ -29,6 +30,11 @@ const {
 const { t } = useI18n();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<string | undefined>(() => name);
 const shown = ref(false);
 </script>
@@ -42,8 +48,8 @@ const shown = ref(false);
     :label
     :name
     :placeholder
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     :type="shown ? 'text' : 'password'"
     @blur="handleBlur"
   >

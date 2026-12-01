@@ -2,6 +2,7 @@
 import { useField } from 'vee-validate';
 
 import BcdsComboBox from '@/components/bcds/ComboBox.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 // Props
 const {
@@ -14,8 +15,8 @@ const {
   name,
   optionLabel = undefined,
   placeholder = undefined,
-  readonly = false,
-  required = false,
+  readonly = undefined,
+  required = undefined,
   suggestions
 } = defineProps<{
   allowsCustomValue?: boolean;
@@ -39,6 +40,11 @@ const emit = defineEmits<{
 }>();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<unknown>(() => name);
 </script>
 
@@ -55,8 +61,8 @@ const { errorMessage, handleBlur, value } = useField<unknown>(() => name);
     :name
     :option-label
     :placeholder
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     :suggestions
     @blur="handleBlur"
     @complete="(query: string) => emit('complete', query)"

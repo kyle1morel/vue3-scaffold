@@ -2,6 +2,7 @@
 import { useField } from 'vee-validate';
 
 import BcdsTextArea from '@/components/bcds/TextArea.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 // Props
 const {
@@ -10,8 +11,8 @@ const {
   label = undefined,
   name,
   placeholder = undefined,
-  readonly = false,
-  required = false,
+  readonly = undefined,
+  required = undefined,
   rows = 5
 } = defineProps<{
   description?: string;
@@ -25,6 +26,11 @@ const {
 }>();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<string | undefined>(() => name);
 </script>
 
@@ -37,8 +43,8 @@ const { errorMessage, handleBlur, value } = useField<string | undefined>(() => n
     :label
     :name
     :placeholder
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     :rows
     @blur="handleBlur"
   />

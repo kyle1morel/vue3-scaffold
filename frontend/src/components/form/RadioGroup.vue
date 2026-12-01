@@ -2,6 +2,7 @@
 import { useField } from 'vee-validate';
 
 import BcdsRadioGroup from '@/components/bcds/RadioGroup.vue';
+import { useFieldDefaults } from '@/composables/useSchemaForm';
 
 // Props
 const {
@@ -10,8 +11,8 @@ const {
   label = undefined,
   name,
   options,
-  readonly = false,
-  required = false
+  readonly = undefined,
+  required = undefined
 } = defineProps<{
   description?: string;
   disabled?: boolean;
@@ -23,6 +24,11 @@ const {
 }>();
 
 // State
+const { isReadonly, isRequired } = useFieldDefaults(
+  () => name,
+  () => readonly,
+  () => required
+);
 const { errorMessage, handleBlur, value } = useField<string | number | undefined>(() => name);
 </script>
 
@@ -35,8 +41,8 @@ const { errorMessage, handleBlur, value } = useField<string | number | undefined
     :label
     :name
     :options
-    :readonly
-    :required
+    :readonly="isReadonly"
+    :required="isRequired"
     @blur="handleBlur"
   />
 </template>

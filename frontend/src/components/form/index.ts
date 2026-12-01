@@ -1,5 +1,6 @@
 export { default as CancelButton } from './CancelButton.vue';
 export { default as Checkbox } from './Checkbox.vue';
+export { default as CheckboxGroup } from './CheckboxGroup.vue';
 export { default as ComboBox } from './ComboBox.vue';
 export { default as DatePicker } from './DatePicker.vue';
 export { default as MaskedField } from './MaskedField.vue';
@@ -8,5 +9,7 @@ export { default as PasswordField } from './PasswordField.vue';
 export { default as RadioGroup } from './RadioGroup.vue';
 export { default as SectionHeader } from './SectionHeader.vue';
 export { default as Select } from './Select.vue';
+export { default as Switch } from './Switch.vue';
 export { default as TextArea } from './TextArea.vue';
 export { default as TextField } from './TextField.vue';
+export { default as TimeField } from './TimeField.vue';
