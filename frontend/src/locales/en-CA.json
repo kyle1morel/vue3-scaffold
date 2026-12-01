@@ -441,10 +441,12 @@
         "load": "Unable to load the submission. Please try again.",
         "notFound": "This submission doesn't exist or has been deleted.",
         "phone": "Phone must be a full number, such as (250) 555-0100",
-        "save": "Unable to save the submission. Please try again."
+        "save": "Unable to save the submission. Please try again.",
+        "topics": "Choose at least one topic"
       },
       "fields": {
         "agree": "I accept the terms",
+        "callTime": "Best time to call",
         "category": "Category",
         "city": "City",
         "comments": "Comments",
@@ -455,7 +457,9 @@
         "phone": "Phone",
         "province": "Province",
         "quantity": "Quantity",
-        "startDate": "Start date"
+        "startDate": "Start date",
+        "topics": "Topics you're interested in",
+        "updates": "Email me updates"
       },
       "help": {
         "comments": "Up to 1000 characters",
@@ -463,7 +467,10 @@
         "password": "At least 8 characters",
         "quantity": "Between 1 and 100"
       },
-      "intro": "A form showing the scaffold's form components with zod validation. Submissions are saved through the API, except the password and terms, which only demonstrate their components.",
+      "intro": {
+        "description": "The form shows the scaffold's form components with zod validation. Submissions are saved through the API, except the password, best time to call, updates, topics and terms, which only demonstrate their components.",
+        "title": "Before you start"
+      },
       "options": {
         "categories": {
           "feedback": "Feedback",
@@ -478,6 +485,11 @@
           "alberta": "Alberta",
           "britishColumbia": "British Columbia",
           "saskatchewan": "Saskatchewan"
+        },
+        "topics": {
+          "events": "Events",
+          "news": "News",
+          "services": "Services"
         }
       },
       "placeholders": {
@@ -488,7 +500,8 @@
       },
       "sections": {
         "contact": "Contact",
-        "details": "Details"
+        "details": "Details",
+        "moreDetails": "More details (optional)"
       },
       "status": {
         "new": "New",

@@ -62,7 +62,7 @@ function testAxiosError(status: number) {
   return new AxiosError('Request failed', undefined, undefined, undefined, { status } as never);
 }
 
-// Fills the required fields plus a start date, through each component's own input
+// Fills the required fields plus a start date, through each component's own input; the topics come before the terms.
 async function fillValidForm(wrapper: VueWrapper) {
   await wrapper.find('input[name="firstName"]').setValue('Jane');
   await wrapper.find('input[name="email"]').setValue('jane.doe@example.com');
@@ -73,17 +73,19 @@ async function fillValidForm(wrapper: VueWrapper) {
     .vm.$emit('update:modelValue', 'BC');
   await radio(wrapper, 'Email').trigger('click');
   wrapper.findComponent(BcdsDatePicker).vm.$emit('update:modelValue', new Date(2026, 0, 15));
-  await wrapper.find('[role="checkbox"]').trigger('click');
+  const checkboxes = wrapper.findAll('[role="checkbox"]');
+  await checkboxes[0]!.trigger('click');
+  await checkboxes.at(-1)!.trigger('click');
 }
 
-// The radio a label names, found the way a user would, through its label
+// The radio a label names, found the way a user would, through its label; a field can share the label's text.
 function radio(wrapper: VueWrapper, label: string) {
-  const id = wrapper
+  const radios = wrapper
     .findAll('label')
-    .find((el) => el.text() === label)!
-    .attributes('for');
+    .filter((el) => el.text() === label)
+    .map((el) => wrapper.find(`[role="radio"][id="${el.attributes('for')}"]`));
 
-  return wrapper.find(`[role="radio"][id="${id}"]`);
+  return radios.find((found) => found.exists())!;
 }
 
 // Mount
@@ -114,6 +116,14 @@ beforeEach(() => {
 
 describe('DemoFormView', () => {
   describe('rendering', () => {
+    it('tells the browser what the name, email and phone fields hold, so it can fill them in', () => {
+      const { wrapper } = mountDemoFormView();
+
+      expect(
+        ['firstName', 'email', 'phone'].map((name) => wrapper.find(`input[name="${name}"]`).attributes('autocomplete'))
+      ).toEqual(['given-name', 'email', 'tel-national']);
+    });
+
     it('renders every section', () => {
       const { wrapper } = mountDemoFormView();
 
@@ -131,7 +141,33 @@ describe('DemoFormView', () => {
       await vi.waitFor(() => expect(wrapper.text()).toContain('First name is a required field'));
       expect(wrapper.text()).toContain('Province is a required field');
       expect(wrapper.text()).toContain('You must accept the terms');
+      expect(wrapper.text()).toContain('Choose at least one topic');
       expect(createSubmission).not.toHaveBeenCalled();
+    });
+
+    it('requires a phone number only when phone is the contact method', async () => {
+      const { wrapper } = mountDemoFormView();
+      const phone = () => wrapper.find('input[name="phone"]');
+      await fillValidForm(wrapper);
+
+      expect(phone().attributes('aria-required')).toBeUndefined();
+      await radio(wrapper, 'Phone').trigger('click');
+      expect(phone().attributes('aria-required')).toBe('true');
+      await wrapper.find('form').trigger('submit');
+
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Phone is a required field'));
+      expect(createSubmission).not.toHaveBeenCalled();
+    });
+
+    it('opens More details when a field in it has an error', async () => {
+      const { wrapper } = mountDemoFormView();
+      const details = wrapper.find('.bcds-accordion-button');
+      expect(details.attributes('aria-expanded')).toBe('false');
+
+      await wrapper.find('textarea[name="comments"]').setValue('x'.repeat(1001));
+      await wrapper.find('form').trigger('submit');
+
+      await vi.waitFor(() => expect(details.attributes('aria-expanded')).toBe('true'));
     });
 
     it('rejects a phone number the mask has only partly filled', async () => {

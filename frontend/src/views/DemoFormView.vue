@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { isAxiosError } from 'axios';
 import { format, parseISO } from 'date-fns';
-import { useForm } from 'vee-validate';
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
 
-import { Button, Form, InlineAlert, Tag } from '@/components/bcds';
+import { Accordion, Button, Callout, Form, InlineAlert, Tag } from '@/components/bcds';
 import Card from '@/components/common/Card.vue';
 import {
   CancelButton,
   Checkbox,
+  CheckboxGroup,
   ComboBox,
   DatePicker,
   MaskedField,
@@ -20,12 +20,15 @@ import {
   RadioGroup,
   SectionHeader,
   Select,
+  Switch,
   TextArea,
-  TextField
+  TextField,
+  TimeField
 } from '@/components/form';
 import { Spinner } from '@/components/layout';
 import { useBreadcrumb } from '@/composables/useBreadcrumb';
 import { useFormNavigationGuard } from '@/composables/useFormNavigationGuard';
+import { useSchemaForm } from '@/composables/useSchemaForm';
 import { useToast } from '@/composables/useToast';
 import { createSubmission, getSubmission } from '@/services';
 import { RouteName } from '@/utils/enums';
@@ -38,8 +41,7 @@ import {
   optionalTextSchema,
   requiredMessage,
   requiredOneOf,
-  requiredTextSchema,
-  toTypedSchema
+  requiredTextSchema
 } from '@/utils/zodSchema';
 
 import type { MessageSchema } from '@/i18n';
@@ -55,9 +57,12 @@ const { submissionId = undefined } = defineProps<{
 const CATEGORIES = ['feedback', 'question', 'request'] as const;
 const CITIES = ['Kamloops', 'Kelowna', 'Nanaimo', 'Prince George', 'Vancouver', 'Victoria'] as const;
 const CONTACT_METHODS = ['email', 'phone'] as const;
+// The optional fields tucked into More details
+const DETAIL_FIELDS = ['city', 'category', 'comments'];
 // What the phone field's mask makes a full number
 const PHONE = /^\(\d{3}\) \d{3}-\d{4}$/;
 const PROVINCES = ['AB', 'BC', 'SK'] as const;
+const TOPICS = ['events', 'news', 'services'] as const;
 
 // Composables
 const router = useRouter();
@@ -67,36 +72,50 @@ const toast = useToast();
 // Typed from the locale file, so a misspelled field name fails to compile.
 const field = (name: keyof MessageSchema['views']['demoForm']['fields']) => t(`views.demoForm.fields.${name}`);
 
-const schema = z.object({
-  firstName: requiredTextSchema(field('firstName'), 255),
-  email: z.email(t('views.demoForm.errors.email')),
-  phone: optionalTextSchema(field('phone')).refine(
-    (phone) => !phone || PHONE.test(phone),
-    t('views.demoForm.errors.phone')
-  ),
-  password: z
-    .string(requiredMessage(field('password')))
-    .min(8, t('validation.minLength', { label: field('password'), min: 8 })),
-  province: requiredOneOf(field('province'), PROVINCES),
-  contactMethod: requiredOneOf(field('contactMethod'), CONTACT_METHODS),
-  startDate: notInFutureSchema(field('startDate')),
-  quantity: numberRangeSchema(field('quantity'), 1, 100),
-  city: optionalTextSchema(field('city'), 255),
-  category: blankOrOneOfSchema(field('category'), CATEGORIES),
-  comments: optionalTextSchema(field('comments'), 1000),
-  agree: z.boolean().refine((agreed) => agreed, t('views.demoForm.errors.agree'))
-});
+const schema = z
+  .object({
+    firstName: requiredTextSchema(field('firstName'), 255),
+    email: z.email(t('views.demoForm.errors.email')),
+    phone: optionalTextSchema(field('phone')).refine(
+      (phone) => !phone || PHONE.test(phone),
+      t('views.demoForm.errors.phone')
+    ),
+    password: z
+      .string(requiredMessage(field('password')))
+      .min(8, t('validation.minLength', { label: field('password'), min: 8 })),
+    province: requiredOneOf(field('province'), PROVINCES),
+    contactMethod: requiredOneOf(field('contactMethod'), CONTACT_METHODS),
+    startDate: notInFutureSchema(field('startDate')),
+    quantity: numberRangeSchema(field('quantity'), 1, 100),
+    city: optionalTextSchema(field('city'), 255),
+    category: blankOrOneOfSchema(field('category'), CATEGORIES),
+    comments: optionalTextSchema(field('comments'), 1000),
+    callTime: optionalTextSchema(field('callTime')),
+    updates: z.boolean().optional(),
+    topics: z.array(z.string(), requiredMessage(field('topics'))).min(1, t('views.demoForm.errors.topics')),
+    agree: z.boolean().refine((agreed) => agreed, t('views.demoForm.errors.agree'))
+  })
+  // Phone is required only when it's the way to get in touch.
+  .refine((values) => values.contactMethod !== 'phone' || !!values.phone, {
+    message: requiredMessage(field('phone')),
+    path: ['phone'],
+    // Checked even while other fields are invalid, unless phone or contact method has its own error.
+    when: ({ issues }) => !issues.some((issue) => ['phone', 'contactMethod'].includes(String(issue.path?.[0])))
+  });
 
-// Unticked terms start as false, not missing, so they fail with the terms message rather than a type error.
-const { handleSubmit, meta, resetForm } = useForm({
-  validationSchema: toTypedSchema(schema),
-  initialValues: { agree: false }
+// A saved submission is shown with every field read only.
+const readOnly = !!submissionId;
+// Unticked terms and topics start empty, not missing, so they fail with their own message rather than a type error.
+const { handleSubmit, meta, resetForm, values } = useSchemaForm(schema, {
+  initialValues: { agree: false, topics: [] },
+  readonly: readOnly
 });
 
 // State
 const citySuggestions = ref<string[]>([]);
 const loadError = ref<string>();
-const readOnly = !!submissionId;
+// A saved submission shows every detail; a new one starts with the optional ones tucked away.
+const detailsOpen = ref(readOnly);
 // A read-only form has nothing to lose, even when its fields unmount while the next submission loads.
 useFormNavigationGuard(() => !readOnly && meta.value.dirty);
 const submission = ref<Submission>();
@@ -112,6 +131,7 @@ const contactMethods = [
   { label: t('views.demoForm.options.contactMethods.email'), value: 'email' },
   { label: t('views.demoForm.options.contactMethods.phone'), value: 'phone' }
 ];
+const topics = TOPICS.map((topic) => ({ label: t(`views.demoForm.options.topics.${topic}`), value: topic }));
 const provinces = [
   { id: 'AB', label: t('views.demoForm.options.provinces.alberta') },
   { id: 'BC', label: t('views.demoForm.options.provinces.britishColumbia') },
@@ -190,7 +210,11 @@ const onSubmit = handleSubmit(
     resetForm();
     router.push({ name: RouteName.SUBMISSIONS });
   },
-  ({ errors }) => focusFirstError(errors as Record<string, string>)
+  ({ errors }) => {
+    // A field in the collapsed details can't take focus, so they open when one has an error.
+    if (Object.keys(errors).some((name) => DETAIL_FIELDS.includes(name))) detailsOpen.value = true;
+    focusFirstError(errors as Record<string, string>);
+  }
 );
 </script>
 
@@ -221,7 +245,12 @@ const onSubmit = handleSubmit(
   <Spinner v-else-if="readOnly && !submission" />
   <template v-else>
     <p v-if="submission">{{ t('views.demoForm.submittedOn', { date: formatDateLong(submission.createdAt) }) }}</p>
-    <p v-else>{{ t('views.demoForm.intro') }}</p>
+    <Callout
+      v-else
+      class="mb-4"
+      :description="t('views.demoForm.intro.description')"
+      :title="t('views.demoForm.intro.title')"
+    />
   </template>
 
   <Card v-if="!readOnly || submission">
@@ -237,24 +266,23 @@ const onSubmit = handleSubmit(
         />
         <TextField
           class="col-span-12 md:col-span-6"
+          autocomplete="given-name"
           name="firstName"
-          :readonly="readOnly"
           :label="field('firstName')"
           :description="t('views.demoForm.help.firstName')"
-          required
         />
         <TextField
           class="col-span-12 md:col-span-6"
+          autocomplete="email"
           name="email"
-          :readonly="readOnly"
           :label="field('email')"
-          required
         />
         <MaskedField
           class="col-span-12 md:col-span-6"
+          autocomplete="tel-national"
           name="phone"
-          :readonly="readOnly"
           :label="field('phone')"
+          :required="values.contactMethod === 'phone'"
           mask="(###) ###-####"
           type="tel"
           :placeholder="t('views.demoForm.placeholders.phone')"
@@ -265,24 +293,31 @@ const onSubmit = handleSubmit(
           name="password"
           :label="field('password')"
           :description="t('views.demoForm.help.password')"
-          required
         />
         <Select
           class="col-span-12 md:col-span-6"
           name="province"
-          :readonly="readOnly"
           :label="field('province')"
           :items="provinces"
           :placeholder="t('views.demoForm.placeholders.province')"
-          required
         />
         <RadioGroup
           class="col-span-12 md:col-span-6"
           name="contactMethod"
-          :readonly="readOnly"
           :label="field('contactMethod')"
           :options="contactMethods"
-          required
+        />
+        <TimeField
+          v-if="!readOnly"
+          class="col-span-12 md:col-span-6"
+          name="callTime"
+          :label="field('callTime')"
+        />
+        <Switch
+          v-if="!readOnly"
+          class="col-span-12 md:col-span-6 md:self-center"
+          name="updates"
+          :label="field('updates')"
         />
 
         <SectionHeader
@@ -292,50 +327,59 @@ const onSubmit = handleSubmit(
         <DatePicker
           class="col-span-12 md:col-span-6"
           name="startDate"
-          :readonly="readOnly"
           :label="field('startDate')"
           :max-value="new Date()"
         />
         <NumberField
           class="col-span-12 md:col-span-6"
           name="quantity"
-          :readonly="readOnly"
           :label="field('quantity')"
           :format-options="{ maximumFractionDigits: 0 }"
           :description="t('views.demoForm.help.quantity')"
         />
-        <ComboBox
-          class="col-span-12 md:col-span-6"
-          allows-custom-value
-          name="city"
-          :readonly="readOnly"
-          :label="field('city')"
-          :placeholder="t('views.demoForm.placeholders.city')"
-          :suggestions="citySuggestions"
-          @complete="filterCities"
-        />
-        <Select
-          class="col-span-12 md:col-span-6"
-          name="category"
-          :readonly="readOnly"
-          :label="field('category')"
-          :items="categories"
-          :placeholder="t('views.demoForm.placeholders.category')"
-        />
-        <TextArea
+        <CheckboxGroup
+          v-if="!readOnly"
           class="col-span-12"
-          name="comments"
-          :readonly="readOnly"
-          :label="field('comments')"
-          :description="t('views.demoForm.help.comments')"
+          name="topics"
+          :label="field('topics')"
+          :options="topics"
+          orientation="horizontal"
         />
+        <Accordion
+          v-model:open="detailsOpen"
+          class="col-span-12 mt-2"
+          :label="t('views.demoForm.sections.moreDetails')"
+        >
+          <div class="grid w-full grid-cols-12 gap-x-6 gap-y-2">
+            <ComboBox
+              class="col-span-12 md:col-span-6"
+              allows-custom-value
+              name="city"
+              :label="field('city')"
+              :placeholder="t('views.demoForm.placeholders.city')"
+              :suggestions="citySuggestions"
+              @complete="filterCities"
+            />
+            <Select
+              class="col-span-12 md:col-span-6"
+              name="category"
+              :label="field('category')"
+              :items="categories"
+              :placeholder="t('views.demoForm.placeholders.category')"
+            />
+            <TextArea
+              class="col-span-12"
+              name="comments"
+              :label="field('comments')"
+              :description="t('views.demoForm.help.comments')"
+            />
+          </div>
+        </Accordion>
 
         <Checkbox
           class="col-span-12 mt-4"
           name="agree"
-          :readonly="readOnly"
           :label="field('agree')"
-          required
         />
         <div
           v-if="!readOnly"
