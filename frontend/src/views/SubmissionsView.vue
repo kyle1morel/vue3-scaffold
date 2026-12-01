@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { Button, Tooltip } from '@/components/bcds';
+import { Button, TextField, Tooltip } from '@/components/bcds';
 import Column from '@/components/common/Column';
 import DataTable from '@/components/common/DataTable.vue';
 import { useConfirm } from '@/composables/useConfirm';
@@ -13,12 +13,19 @@ import { RouteName } from '@/utils/enums';
 import { formatDateShort } from '@/utils/formatters';
 import { rethrowAs } from '@/utils/utils';
 
-import type { Submission } from '@/types';
+import type { SortOrder } from '@/components/common/DataTable.vue';
+import type { QueryParams, Submission } from '@/types';
 
 // Composables
 const { confirm } = useConfirm();
 const { t } = useI18n();
 const toast = useToast();
+
+// State
+const search = ref('');
+const sortField = ref<string>();
+const sortOrder = ref<SortOrder>(null);
+
 const {
   load,
   loading,
@@ -27,7 +34,26 @@ const {
   reloadAfterRemove,
   rows: submissions,
   total
-} = usePagedList((request) => listSubmissions(request).catch(rethrowAs(t('views.submissions.errors.load'))));
+} = usePagedList((request) =>
+  listSubmissions({
+    ...request,
+    ...(search.value.trim() && { search: search.value.trim() }),
+    ...(sortOrder.value && {
+      // The columns' sort fields are the API's
+      sortField: sortField.value as QueryParams<'listSubmissions'>['sortField'],
+      sortOrder: sortOrder.value === 1 ? 'asc' : 'desc'
+    })
+  }).catch(rethrowAs(t('views.submissions.errors.load')))
+);
+
+// Waits for a pause in typing, then loads the first page of matches.
+watch(search, (_, __, onCleanup) => {
+  const timer = setTimeout(() => {
+    page.value = 1;
+    load();
+  }, 300);
+  onCleanup(() => clearTimeout(timer));
+});
 
 // Actions
 
@@ -58,6 +84,8 @@ onMounted(() => load());
   <DataTable
     v-model:page="page"
     v-model:page-size="pageSize"
+    v-model:sort-field="sortField"
+    v-model:sort-order="sortOrder"
     :label="t('views.submissions.title')"
     lazy
     :loading
@@ -66,32 +94,57 @@ onMounted(() => load());
     :rows="submissions"
     :total
     @page="load"
+    @sort="load"
   >
-    <template #empty>{{ t('views.submissions.empty') }}</template>
-    <Column :header="t('views.submissions.columns.submitted')">
+    <template #header>
+      <TextField
+        v-model="search"
+        class="max-w-sm"
+        :description="t('views.submissions.search.description')"
+        icon-left="fa-solid fa-magnifying-glass"
+        :label="t('views.submissions.search.label')"
+        type="search"
+      />
+    </template>
+    <template #empty>{{ search.trim() ? t('views.submissions.noMatches') : t('views.submissions.empty') }}</template>
+    <Column
+      :header="t('views.submissions.columns.submitted')"
+      sortable
+      sort-field="createdAt"
+    >
       <template #body="{ data }">{{ formatDateShort(data.createdAt) }}</template>
     </Column>
     <Column
       field="firstName"
+      frozen
       :header="t('views.submissions.columns.firstName')"
+      sortable
     />
     <Column
       field="email"
       :header="t('views.submissions.columns.email')"
+      sortable
     />
     <Column
       field="province"
       :header="t('views.submissions.columns.province')"
+      sortable
     />
     <Column
       field="city"
       :header="t('views.submissions.columns.city')"
+      sortable
     />
     <Column
       field="quantity"
       :header="t('views.submissions.columns.quantity')"
+      sortable
     />
-    <Column :header="t('views.submissions.columns.actions')">
+    <Column
+      align-frozen="right"
+      frozen
+      :header="t('views.submissions.columns.actions')"
+    >
       <template #body="{ data }">
         <div class="flex gap-2">
           <Tooltip

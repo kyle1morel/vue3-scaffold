@@ -91,11 +91,12 @@ describe('listSubmissionsController', () => {
     const page = { items: [TEST_SUBMISSION_1], total: 1 };
     vi.spyOn(submissionService, 'listSubmissionsService').mockResolvedValueOnce(page);
 
-    const req = { query: { page: 2, pageSize: 5 } } as unknown as Request<never, never, never, ListSubmissionsQuery>;
+    const query = { page: 2, pageSize: 5, search: 'vic', sortField: 'email', sortOrder: 'desc' };
+    const req = { query } as unknown as Request<never, never, never, ListSubmissionsQuery>;
 
     await listSubmissionsController(req, res as unknown as Response);
 
-    expect(submissionService.listSubmissionsService).toHaveBeenCalledWith({ page: 2, pageSize: 5 });
+    expect(submissionService.listSubmissionsService).toHaveBeenCalledWith(query);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(page);
   });

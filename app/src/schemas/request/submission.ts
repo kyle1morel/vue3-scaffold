@@ -30,7 +30,10 @@ export const schema = {
   listSubmissions: {
     query: z.object({
       page: z.coerce.number().int().min(1).default(1),
-      pageSize: z.coerce.number().int().min(1).max(100).default(10)
+      pageSize: z.coerce.number().int().min(1).max(100).default(10),
+      search: z.string().trim().max(255).optional(),
+      sortField: z.enum(['city', 'createdAt', 'email', 'firstName', 'province', 'quantity']).optional(),
+      sortOrder: z.enum(['asc', 'desc']).optional()
     })
   }
 };

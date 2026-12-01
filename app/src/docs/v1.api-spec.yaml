@@ -212,7 +212,7 @@ paths:
   /submission:
     get:
       operationId: listSubmissions
-      summary: List submissions, newest first
+      summary: List submissions, newest first unless sorted, optionally searched
       tags:
         - Submission
       parameters:
@@ -230,6 +230,32 @@ paths:
             default: 10
           required: false
           name: pageSize
+          in: query
+        - schema:
+            type: string
+            maxLength: 255
+          required: false
+          name: search
+          in: query
+        - schema:
+            type: string
+            enum:
+              - city
+              - createdAt
+              - email
+              - firstName
+              - province
+              - quantity
+          required: false
+          name: sortField
+          in: query
+        - schema:
+            type: string
+            enum:
+              - asc
+              - desc
+          required: false
+          name: sortOrder
           in: query
       responses:
         '200':

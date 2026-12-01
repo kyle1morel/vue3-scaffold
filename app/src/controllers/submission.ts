@@ -58,7 +58,7 @@ export const getSubmissionController = async (
 
 /**
  * Lists one page of submissions.
- * @param req - The request, whose query holds the page and page size.
+ * @param req - The request, whose query holds the page, page size, search and sort.
  * @param res - The response, sent the page of submissions and the total.
  */
 export const listSubmissionsController = async (
@@ -67,7 +67,10 @@ export const listSubmissionsController = async (
 ) => {
   const response = await listSubmissionsService({
     page: req.query.page,
-    pageSize: req.query.pageSize
+    pageSize: req.query.pageSize,
+    search: req.query.search,
+    sortField: req.query.sortField,
+    sortOrder: req.query.sortOrder
   });
 
   res.status(200).json(response);

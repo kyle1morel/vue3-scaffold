@@ -84,6 +84,51 @@ describe('SubmissionsView', () => {
       expect(listSubmissions).toHaveBeenLastCalledWith({ page: 3, pageSize: 25 });
     });
 
+    it('loads the first page sorted by the column header pressed, then unsorted on the third press', async () => {
+      vi.mocked(listSubmissions).mockResolvedValue({ items: [testSubmission], total: 60 });
+      const { wrapper } = await mountSubmissionsView();
+      const submittedButton = () => wrapper.find('th button');
+
+      await submittedButton().trigger('click');
+      await flushPromises();
+      expect(listSubmissions).toHaveBeenLastCalledWith({
+        page: 1,
+        pageSize: 10,
+        sortField: 'createdAt',
+        sortOrder: 'asc'
+      });
+
+      await submittedButton().trigger('click');
+      await flushPromises();
+      expect(listSubmissions).toHaveBeenLastCalledWith({
+        page: 1,
+        pageSize: 10,
+        sortField: 'createdAt',
+        sortOrder: 'desc'
+      });
+
+      await submittedButton().trigger('click');
+      await flushPromises();
+      expect(vi.mocked(listSubmissions).mock.lastCall).toStrictEqual([{ page: 1, pageSize: 10 }]);
+    });
+
+    it('loads the first page of matches once typing in the search pauses', async () => {
+      vi.mocked(listSubmissions).mockResolvedValue({ items: [testSubmission], total: 60 });
+      const { wrapper } = await mountSubmissionsView();
+      wrapper.findComponent({ name: 'DataTable' }).vm.$emit('update:page', 3);
+      vi.useFakeTimers();
+
+      const search = wrapper.find('input[type="search"]');
+      await search.setValue(' vic');
+      await search.setValue(' vict ');
+      vi.advanceTimersByTime(300);
+      vi.useRealTimers();
+      await flushPromises();
+
+      expect(listSubmissions).toHaveBeenCalledTimes(2);
+      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 1, pageSize: 10, search: 'vict' });
+    });
+
     it('shows an error toast when loading fails', async () => {
       vi.mocked(listSubmissions).mockRejectedValue(new Error('load failed'));
 
@@ -121,6 +166,17 @@ describe('SubmissionsView', () => {
       const { wrapper } = await mountSubmissionsView();
 
       expect(wrapper.text()).toContain('No submissions yet.');
+    });
+
+    it('says when nothing matches the search', async () => {
+      vi.mocked(listSubmissions).mockResolvedValue({ items: [], total: 0 });
+      const { wrapper } = await mountSubmissionsView();
+
+      await wrapper.find('input[type="search"]').setValue('zzz');
+
+      expect(wrapper.text()).toContain('No submissions match your search.');
+      // Leaving the page drops the pending search, so it can't load into a later test
+      wrapper.unmount();
     });
 
     it('links each row to its read only view', async () => {

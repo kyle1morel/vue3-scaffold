@@ -600,6 +600,11 @@
         "delete": "Unable to delete the submission. Please try again.",
         "load": "Unable to load submissions. Please try again."
       },
+      "noMatches": "No submissions match your search.",
+      "search": {
+        "description": "Matches first name, email or city",
+        "label": "Search submissions"
+      },
       "title": "Submissions"
     }
   }

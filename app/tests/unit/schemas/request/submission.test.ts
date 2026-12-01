@@ -69,7 +69,31 @@ describe('submission request schemas', () => {
       expect(schema.listSubmissions.query.parse({ page: '2', pageSize: '25' })).toEqual({ page: 2, pageSize: 25 });
     });
 
-    it.each([{ page: '0' }, { pageSize: '0' }, { pageSize: '101' }, { page: 'abc' }])('rejects %o', (query) => {
+    it('trims the search', () => {
+      expect(schema.listSubmissions.query.parse({ search: '  vic ' })).toEqual({
+        page: 1,
+        pageSize: 10,
+        search: 'vic'
+      });
+    });
+
+    it('accepts a sort field and order', () => {
+      expect(schema.listSubmissions.query.parse({ sortField: 'city', sortOrder: 'desc' })).toEqual({
+        page: 1,
+        pageSize: 10,
+        sortField: 'city',
+        sortOrder: 'desc'
+      });
+    });
+
+    it.each([
+      { page: '0' },
+      { pageSize: '0' },
+      { pageSize: '101' },
+      { page: 'abc' },
+      { sortField: 'phone' },
+      { sortOrder: '1' }
+    ])('rejects %o', (query) => {
       expect(schema.listSubmissions.query.safeParse(query).success).toBe(false);
     });
   });

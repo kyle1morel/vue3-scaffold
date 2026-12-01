@@ -17,7 +17,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List submissions, newest first */
+    /** List submissions, newest first unless sorted, optionally searched */
     get: operations['listSubmissions'];
     put?: never;
     /** Save a demo form submission */
@@ -155,6 +155,9 @@ export interface operations {
       query?: {
         page?: number;
         pageSize?: number;
+        search?: string;
+        sortField?: 'city' | 'createdAt' | 'email' | 'firstName' | 'province' | 'quantity';
+        sortOrder?: 'asc' | 'desc';
       };
       header?: never;
       path?: never;

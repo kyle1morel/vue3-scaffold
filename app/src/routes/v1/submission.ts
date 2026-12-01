@@ -20,7 +20,7 @@ openapiRoute(basePath, router, {
   method: 'get',
   path: '/',
   operationId: 'listSubmissions',
-  summary: 'List submissions, newest first',
+  summary: 'List submissions, newest first unless sorted, optionally searched',
   tags: ['Submission'],
   schema: schema.listSubmissions,
   responses: {

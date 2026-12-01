@@ -97,5 +97,37 @@ describe('submission service', () => {
       });
       expect(result).toEqual({ items: [TEST_SUBMISSION_1], total: 21 });
     });
+
+    it('sorts by the requested field, ascending unless told otherwise', async () => {
+      mockRepos.submission.findMany.mockResolvedValue([] as never);
+
+      await listSubmissionsService({ page: 1, pageSize: 10, sortField: 'firstName' });
+
+      expect(mockRepos.submission.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: [{ firstName: 'asc' }, { id: 'asc' }] })
+      );
+    });
+
+    it('counts and returns only submissions whose first name, email or city contains the search', async () => {
+      mockRepos.submission.findMany.mockResolvedValue([] as never);
+      mockRepos.submission.count.mockResolvedValue(0 as never);
+
+      await listSubmissionsService({ page: 1, pageSize: 10, search: 'vic' });
+
+      const contains = { contains: 'vic', mode: 'insensitive' };
+      const where = { OR: [{ firstName: contains }, { email: contains }, { city: contains }] };
+      expect(mockRepos.submission.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+      expect(mockRepos.submission.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('puts empty values last when sorting by a field that can be empty', async () => {
+      mockRepos.submission.findMany.mockResolvedValue([] as never);
+
+      await listSubmissionsService({ page: 1, pageSize: 10, sortField: 'city', sortOrder: 'desc' });
+
+      expect(mockRepos.submission.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: [{ city: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }] })
+      );
+    });
   });
 });
