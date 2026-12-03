@@ -152,8 +152,9 @@ function toTime(text: string) {
     color: var(--typography-color-primary-invert);
   }
 
+  /* BC's placeholder colour falls short of the 4.5:1 contrast WCAG requires for text */
   .bcds-time-field-segment[data-placeholder] {
-    color: var(--typography-color-placeholder);
+    color: var(--typography-color-secondary);
   }
 
   .app-input-readonly .bcds-time-field-segment:focus {

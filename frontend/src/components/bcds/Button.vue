@@ -150,9 +150,10 @@ defineSlots<{ default?(): unknown }>();
     background: var(--surface-color-primary-danger-button-hover);
   }
 
+  /* BC's danger red on the danger surface falls short of the 4.5:1 contrast WCAG requires for text */
   .bcds-button-primary.bcds-button-danger:active {
     background: var(--support-surface-color-danger);
-    color: var(--surface-color-primary-danger-button-default);
+    color: var(--surface-color-primary-danger-button-hover);
   }
 
   .bcds-button-primary:disabled {
@@ -181,6 +182,7 @@ defineSlots<{ default?(): unknown }>();
 
   .bcds-button-secondary.bcds-button-danger:hover {
     background: var(--support-surface-color-danger);
+    color: var(--surface-color-primary-danger-button-hover);
   }
 
   .bcds-button-secondary.bcds-button-danger:active {
@@ -213,6 +215,7 @@ defineSlots<{ default?(): unknown }>();
 
   .bcds-button-tertiary.bcds-button-danger:hover {
     background: var(--support-surface-color-danger);
+    color: var(--surface-color-primary-danger-button-hover);
   }
 
   .bcds-button-tertiary:disabled {

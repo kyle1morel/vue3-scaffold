@@ -51,6 +51,25 @@ design tokens' CSS variables, such as `var(--typography-color-primary)`.
 `bcds/FieldWrapper.vue` renders the label, description and error message every field shares, and links them to the
 control with `aria-describedby`, `aria-required` and `for`. New `bcds` fields should build on it.
 
+## Accessibility
+
+The components target WCAG 2.1 AA. A few BC design tokens fall short of its contrast minimums, so these use a darker
+token instead:
+
+| Where                                    | BC token                                   | Contrast | Used instead                                  |
+| ---------------------------------------- | ------------------------------------------ | -------- | --------------------------------------------- |
+| Text field borders                       | `--surface-color-border-default` `#D8D8D8` | 1.4:1    | `--surface-color-border-medium`               |
+| Placeholder text                         | `--typography-color-placeholder` `#9F9D9C` | 2.7:1    | `--typography-color-secondary`                |
+| Danger button text on the danger surface | `--typography-color-danger` `#CE3E39`      | 3.8:1    | `--surface-color-primary-danger-button-hover` |
+
+Disabled controls keep BC's `--typography-color-disabled`, as WCAG doesn't set a contrast minimum for them.
+
+Known gaps:
+
+- Contrast and forced colours mode (Windows High Contrast) haven't been checked in a real browser.
+- axe runs in the DataTable spec and the view specs, which cover the components those views render; not every `bcds`
+  component has a spec of its own.
+
 ## API Types
 
 Request and response types come from the backend's OpenAPI document. After changing a backend route or schema, run

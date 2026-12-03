@@ -198,9 +198,10 @@
     font: inherit;
   }
 
+  /* BC's placeholder colour falls short of the 4.5:1 contrast WCAG requires for text */
   .app-input input::placeholder,
   .app-input textarea::placeholder {
-    color: var(--typography-color-placeholder);
+    color: var(--typography-color-secondary);
   }
 
   /* The floating list a select, combo box or date picker opens */
