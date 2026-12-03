@@ -71,6 +71,41 @@ describe('usePagedList', () => {
       expect(list.loading.value).toBe(false);
       expect(list.rows.value).toHaveLength(10);
     });
+
+    it('keeps the latest load when an earlier one answers after it, ignoring its failure', async () => {
+      let failFirst!: (error: Error) => void;
+      const fetchPage = vi.fn(testPage);
+      fetchPage.mockReturnValueOnce(new Promise((_, reject) => (failFirst = reject)));
+      const { list } = setup(fetchPage);
+
+      const first = list.load();
+      list.page.value = 2;
+      await list.load();
+      failFirst(new Error('load failed'));
+      await first;
+
+      expect(list.rows.value).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+      expect(list.loading.value).toBe(false);
+    });
+
+    it('stays loading until the latest load answers', async () => {
+      let answerSecond!: (page: { items: number[]; total: number }) => void;
+      const fetchPage = vi.fn(testPage);
+      fetchPage
+        .mockImplementationOnce(testPage)
+        .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+      const { list } = setup(fetchPage);
+
+      const first = list.load();
+      const second = list.load();
+      await first;
+      expect(list.loading.value).toBe(true);
+      answerSecond({ items: [99], total: 1 });
+      await second;
+
+      expect(list.rows.value).toEqual([99]);
+      expect(list.loading.value).toBe(false);
+    });
   });
 
   describe('reloadAfterRemove', () => {
