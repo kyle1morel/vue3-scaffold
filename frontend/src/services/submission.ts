@@ -45,8 +45,9 @@ export function getSubmission(submissionId: string): Promise<Submission> {
 /**
  * Gets one page of submissions, newest first.
  * @param params - The 1-based page number and the page size.
+ * @param signal - Aborts the request when signalled.
  * @returns A promise resolving to the page of submissions and the total number of submissions.
  */
-export function listSubmissions(params: QueryParams<'listSubmissions'>): Promise<SubmissionPage> {
-  return api.get<SubmissionPage>(submissionRoutes.root(), { params });
+export function listSubmissions(params: QueryParams<'listSubmissions'>, signal?: AbortSignal): Promise<SubmissionPage> {
+  return api.get<SubmissionPage>(submissionRoutes.root(), { params, signal });
 }

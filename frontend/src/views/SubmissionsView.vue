@@ -35,16 +35,19 @@ const {
   reloadAfterRemove,
   rows: submissions,
   total
-} = usePagedList((request) =>
-  listSubmissions({
-    ...request,
-    ...(search.value.trim() && { search: search.value.trim() }),
-    ...(sortOrder.value && {
-      // The columns' sort fields are the API's
-      sortField: sortField.value as QueryParams<'listSubmissions'>['sortField'],
-      sortOrder: sortOrder.value === 1 ? 'asc' : 'desc'
-    })
-  }).catch(rethrowAs(t('views.submissions.errors.load')))
+} = usePagedList((request, signal) =>
+  listSubmissions(
+    {
+      ...request,
+      ...(search.value.trim() && { search: search.value.trim() }),
+      ...(sortOrder.value && {
+        // The columns' sort fields are the API's
+        sortField: sortField.value as QueryParams<'listSubmissions'>['sortField'],
+        sortOrder: sortOrder.value === 1 ? 'asc' : 'desc'
+      })
+    },
+    signal
+  ).catch(rethrowAs(t('views.submissions.errors.load')))
 );
 
 // Waits for a pause in typing, then loads the first page of matches.

@@ -68,7 +68,7 @@ describe('SubmissionsView', () => {
 
       await mountSubmissionsView();
 
-      expect(listSubmissions).toHaveBeenCalledWith({ page: 1, pageSize: 10 });
+      expect(listSubmissions).toHaveBeenCalledWith({ page: 1, pageSize: 10 }, expect.any(AbortSignal));
     });
 
     it('loads the 1-based page the table asks for, at its page size', async () => {
@@ -81,7 +81,7 @@ describe('SubmissionsView', () => {
       table.vm.$emit('page', { page: 3, pageSize: 25 });
       await flushPromises();
 
-      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 3, pageSize: 25 });
+      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 3, pageSize: 25 }, expect.any(AbortSignal));
     });
 
     it('loads the first page sorted by the column header pressed, then unsorted on the third press', async () => {
@@ -91,25 +91,34 @@ describe('SubmissionsView', () => {
 
       await submittedButton().trigger('click');
       await flushPromises();
-      expect(listSubmissions).toHaveBeenLastCalledWith({
-        page: 1,
-        pageSize: 10,
-        sortField: 'createdAt',
-        sortOrder: 'asc'
-      });
+      expect(listSubmissions).toHaveBeenLastCalledWith(
+        {
+          page: 1,
+          pageSize: 10,
+          sortField: 'createdAt',
+          sortOrder: 'asc'
+        },
+        expect.any(AbortSignal)
+      );
 
       await submittedButton().trigger('click');
       await flushPromises();
-      expect(listSubmissions).toHaveBeenLastCalledWith({
-        page: 1,
-        pageSize: 10,
-        sortField: 'createdAt',
-        sortOrder: 'desc'
-      });
+      expect(listSubmissions).toHaveBeenLastCalledWith(
+        {
+          page: 1,
+          pageSize: 10,
+          sortField: 'createdAt',
+          sortOrder: 'desc'
+        },
+        expect.any(AbortSignal)
+      );
 
       await submittedButton().trigger('click');
       await flushPromises();
-      expect(vi.mocked(listSubmissions).mock.lastCall).toStrictEqual([{ page: 1, pageSize: 10 }]);
+      expect(vi.mocked(listSubmissions).mock.lastCall).toStrictEqual([
+        { page: 1, pageSize: 10 },
+        expect.any(AbortSignal)
+      ]);
     });
 
     it('loads the first page of matches once typing in the search pauses', async () => {
@@ -126,7 +135,10 @@ describe('SubmissionsView', () => {
       await flushPromises();
 
       expect(listSubmissions).toHaveBeenCalledTimes(2);
-      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 1, pageSize: 10, search: 'vict' });
+      expect(listSubmissions).toHaveBeenLastCalledWith(
+        { page: 1, pageSize: 10, search: 'vict' },
+        expect.any(AbortSignal)
+      );
     });
 
     it('shows an error toast when loading fails', async () => {
@@ -215,7 +227,7 @@ describe('SubmissionsView', () => {
       expect(deleteSubmission).toHaveBeenCalledWith(testSubmission.id);
       expect(mockToast.success).toHaveBeenCalledWith('Submission deleted');
       expect(listSubmissions).toHaveBeenCalledTimes(2);
-      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 1, pageSize: 10 });
+      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 1, pageSize: 10 }, expect.any(AbortSignal));
     });
 
     it('shows the page before when the last row on a page is deleted', async () => {
@@ -226,7 +238,7 @@ describe('SubmissionsView', () => {
 
       await deleteAndAccept(wrapper);
 
-      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 1, pageSize: 10 });
+      expect(listSubmissions).toHaveBeenLastCalledWith({ page: 1, pageSize: 10 }, expect.any(AbortSignal));
     });
 
     it('shows an error and keeps the rows when the delete fails', async () => {
