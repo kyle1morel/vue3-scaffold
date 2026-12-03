@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDebounceFn } from '@vueuse/core';
 import {
   ComboboxAnchor,
   ComboboxContent,
@@ -63,7 +64,10 @@ const value = defineModel<unknown>();
 // State
 const open = ref(false);
 const searchTerm = ref(labelOf(value.value));
-let completeTimer: ReturnType<typeof setTimeout> | undefined;
+const emitComplete = useDebounceFn(
+  (term: string) => emit('complete', term),
+  () => delay
+);
 
 watch(value, (current) => (searchTerm.value = labelOf(current)));
 
@@ -83,8 +87,7 @@ function onSearch(term: string) {
   if (readonly || term === labelOf(value.value)) return;
 
   if (allowsCustomValue) value.value = term;
-  clearTimeout(completeTimer);
-  completeTimer = setTimeout(() => emit('complete', term), delay);
+  emitComplete(term);
 }
 
 function onSelect(selected: AcceptableValue) {
@@ -92,7 +95,8 @@ function onSelect(selected: AcceptableValue) {
   emit('select', selected);
 }
 
-onBeforeUnmount(() => clearTimeout(completeTimer));
+// VueUse leaves a pending call running after unmount
+onBeforeUnmount(emitComplete.cancel);
 </script>
 
 <template>

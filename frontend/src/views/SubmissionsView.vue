@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { useDebounceFn } from '@vueuse/core';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { Button, TextField, Tooltip } from '@/components/bcds';
@@ -47,13 +48,11 @@ const {
 );
 
 // Waits for a pause in typing, then loads the first page of matches.
-watch(search, (_, __, onCleanup) => {
-  const timer = setTimeout(() => {
-    page.value = 1;
-    load();
-  }, 300);
-  onCleanup(() => clearTimeout(timer));
-});
+const searchFirstPage = useDebounceFn(() => {
+  page.value = 1;
+  return load();
+}, 300);
+watch(search, () => searchFirstPage());
 
 // Actions
 
@@ -76,6 +75,8 @@ async function confirmDelete(submission: Submission) {
 }
 
 onMounted(() => load());
+// VueUse leaves a pending search running after unmount
+onBeforeUnmount(searchFirstPage.cancel);
 </script>
 
 <template>
