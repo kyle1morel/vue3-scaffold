@@ -145,22 +145,26 @@ class UnitOfWork {
    * - repository abstractions are insufficient or overly restrictive
    * - performing bulk operations or raw queries (`$queryRaw`, `$executeRaw`)
    * - leveraging Prisma transaction capabilities not exposed via repositories
+   *
+   * The raw client does not stamp audit fields. Writes must set `createdBy`/`updatedBy`
+   * to the supplied principal themselves, or audit rows credit whoever last updated the row.
    * @typeParam T - Result type returned by the callback.
-   * @param fn - Transactional work receiving the raw Prisma transaction client.
-   * @param principal - Acting user or system identifier.
+   * @param fn - Transactional work receiving the raw Prisma transaction client and the principal.
    * @param opts - Transaction configuration options.
+   * @param principal - Optional override of the principal of the unit of work.
    * @returns Result returned by the callback.
    */
   async executeRaw<T>(
     fn: (tx: PrismaTransactionClient, principal: string) => Promise<T>,
-    principal: string = SYSTEM_ID,
-    opts: TxOpts = {}
+    opts: TxOpts = {},
+    principal?: string
   ): Promise<T> {
     const { isolationLevel = Prisma.TransactionIsolationLevel.ReadCommitted, maxWait = 2000, timeout = 10000 } = opts;
+    const txPrincipal = principal ?? requestContext.getStore()?.principal ?? SYSTEM_ID;
 
     return this.prisma.$transaction(
       async (tx) => {
-        return fn(tx, principal);
+        return fn(tx, txPrincipal);
       },
       { isolationLevel, maxWait, timeout }
     );

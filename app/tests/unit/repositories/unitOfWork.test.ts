@@ -100,20 +100,46 @@ describe('UnitOfWork', () => {
 
   describe('executeRaw', () => {
     it('invokes the callback with the raw transaction client and principal', async () => {
-      const result = await unitOfWork.executeRaw(async (tx, principal) => {
-        expect(tx).toBe(prismaTxMock);
-        expect(principal).toBe('custom-principal');
-        return 'raw-success';
-      }, 'custom-principal');
+      const callback = vi.fn(async () => 'raw-success');
+
+      const result = await unitOfWork.executeRaw(callback, {}, 'custom-principal');
 
       expect(result).toBe('raw-success');
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledWith(prismaTxMock, 'custom-principal');
     });
 
-    it('falls back to SYSTEM_ID if no principal is provided', async () => {
-      await unitOfWork.executeRaw(async (tx, principal) => {
-        expect(principal).toBe(SYSTEM_ID);
-      });
+    it('prefers an explicit principal over the requestContext principal', async () => {
+      vi.mocked(requestContext.getStore).mockReturnValue({ principal: 'context-user' } as never);
+      const callback = vi.fn(async () => undefined);
+
+      await unitOfWork.executeRaw(callback, {}, 'custom-principal');
+
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledWith(prismaTxMock, 'custom-principal');
+    });
+
+    it('uses the requestContext principal if none is provided', async () => {
+      vi.mocked(requestContext.getStore).mockReturnValue({ principal: 'context-user' } as never);
+      const callback = vi.fn(async () => undefined);
+
+      await unitOfWork.executeRaw(callback);
+
+      expect(requestContext.getStore).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledWith(prismaTxMock, 'context-user');
+    });
+
+    it('falls back to SYSTEM_ID if no principal or context is available', async () => {
+      vi.mocked(requestContext.getStore).mockReturnValue(undefined);
+      const callback = vi.fn(async () => undefined);
+
+      await unitOfWork.executeRaw(callback);
+
+      expect(requestContext.getStore).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledWith(prismaTxMock, SYSTEM_ID);
     });
 
     it('passes custom transaction options to Prisma', async () => {
@@ -123,8 +149,9 @@ describe('UnitOfWork', () => {
         timeout: 5000
       };
 
-      await unitOfWork.executeRaw(async () => 'test', SYSTEM_ID, customOpts);
+      await unitOfWork.executeRaw(async () => 'test', customOpts);
 
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), customOpts);
     });
   });
