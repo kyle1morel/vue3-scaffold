@@ -3,6 +3,7 @@ import cors from 'cors';
 import { randomBytes } from 'crypto';
 import express from 'express';
 import helmet from 'helmet';
+import { STATUS_CODES } from 'node:http';
 import { extname, join } from 'path';
 import { rateLimit } from 'express-rate-limit';
 
@@ -149,8 +150,13 @@ export function errorHandler(
     if (err.status >= 500) log.error(err);
     err.send(req, res);
   } else {
-    if (err.stack) log.error(err);
-    new Problem(500, { detail: err.message ?? err.toString() }).send(req, res);
+    // Express's body and file errors carry a status. Their messages are never sent, since errors from other
+    // code can hold Prisma or internal detail; the client gets only the standard text for the status.
+    const { status } = err as Error & { status?: unknown };
+    const code = typeof status === 'number' && status >= 400 && status < 600 && STATUS_CODES[status] ? status : 500;
+
+    if (code >= 500) log.error(err);
+    new Problem(code).send(req, res);
   }
 }
 
