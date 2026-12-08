@@ -47,6 +47,46 @@ describe('App Store', () => {
     }, 300);
   });
 
+  describe('overlapping determinate loads', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('keeps one interval when a load begins before the last one ends', () => {
+      const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+      const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
+
+      appStore.beginDeterminateLoading();
+      const first = setIntervalSpy.mock.results[0]?.value;
+      appStore.beginDeterminateLoading();
+
+      expect(setIntervalSpy).toHaveBeenCalledTimes(2);
+      expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
+      expect(clearIntervalSpy).toHaveBeenCalledWith(first);
+    });
+
+    it('keeps the interval running until the last load ends', () => {
+      appStore.beginDeterminateLoading();
+      appStore.endDeterminateLoading();
+      appStore.beginDeterminateLoading();
+      vi.advanceTimersByTime(300);
+
+      expect(appStore.getLoadingCalls).toBe(1);
+      expect(appStore.loadingInterval).toBeDefined();
+
+      appStore.endDeterminateLoading();
+      vi.advanceTimersByTime(300);
+
+      expect(appStore.getLoadingCalls).toBe(0);
+      expect(appStore.loadingInterval).toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('endIndeterminateLoading', () => {
     appStore.endIndeterminateLoading();
     setTimeout(() => {

@@ -32,6 +32,8 @@ export const useAppStore = defineStore('app', () => {
     state.loadingValue.value = 0;
     ++state.loadingCalls.value;
     state.loadingMode.value = 'determinate';
+    // Loads can overlap, as when a guard redirects, so restart the one interval instead of orphaning it.
+    clearInterval(state.loadingInterval.value);
     state.loadingInterval.value = setInterval(() => {
       let newValue = state.loadingValue.value + Math.floor(Math.random() * 10) + 1;
       if (newValue >= 100) newValue = 100;
@@ -47,9 +49,12 @@ export const useAppStore = defineStore('app', () => {
   function endDeterminateLoading() {
     state.loadingValue.value = 100;
     setTimeout(() => {
-      clearInterval(state.loadingInterval.value);
-      state.loadingInterval.value = undefined;
       --state.loadingCalls.value;
+      // A load that began during the delay still needs the interval.
+      if (state.loadingCalls.value === 0) {
+        clearInterval(state.loadingInterval.value);
+        state.loadingInterval.value = undefined;
+      }
     }, 300);
   }
 

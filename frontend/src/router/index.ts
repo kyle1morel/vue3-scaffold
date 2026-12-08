@@ -22,18 +22,12 @@ declare module 'vue-router' {
  * Obtains any information that should be loaded only once on hard navigation.
  */
 async function bootstrap() {
-  const appStore = useAppStore();
   const authnStore = useAuthNStore();
   const configStore = useConfigStore();
 
-  appStore.beginDeterminateLoading();
-
-  try {
-    await configStore.init();
-    await authnStore.init();
-  } finally {
-    appStore.endDeterminateLoading();
-  }
+  // No loading indicator here: the global beforeEach/afterEach already wrap this guard.
+  await configStore.init();
+  await authnStore.init();
 }
 
 /**
@@ -167,6 +161,8 @@ export default function getRouter() {
       const user = await authService.getUser();
       if (!user || user.expired) {
         globalThis.sessionStorage.setItem(StorageKey.AUTH, `${to.fullPath}`);
+        // vue-router skips afterEach for a navigation that a guard redirects, so end its loading here.
+        appStore.endDeterminateLoading();
         return { name: RouteName.OIDC_LOGIN };
       }
     }
