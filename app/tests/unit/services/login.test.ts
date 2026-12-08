@@ -66,5 +66,26 @@ describe('login service', () => {
       expect(updateUserSpy).not.toHaveBeenCalled();
       expect(result).toStrictEqual(mockNewUser);
     });
+
+    it('maps missing claims to null', async () => {
+      const token: JwtPayload = { sub: 'sparse-sub', identity_provider: IdentityProviderKind.AZUREIDIR };
+      const mockUser = { id: 'user-3', sub: 'sparse-sub' };
+
+      mockRepos.user.findBySub.mockResolvedValueOnce(mockUser as never);
+      updateUserSpy.mockResolvedValueOnce(mockUser as never);
+
+      await loginService.loginService(token);
+
+      expect(updateUserSpy).toHaveBeenCalledTimes(1);
+      expect(updateUserSpy).toHaveBeenCalledWith(expect.anything(), 'user-3', {
+        bceidBusinessName: null,
+        sub: 'sparse-sub',
+        firstName: null,
+        fullName: null,
+        lastName: null,
+        email: null,
+        idp: IdentityProviderKind.AZUREIDIR
+      });
+    });
   });
 });

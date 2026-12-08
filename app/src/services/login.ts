@@ -24,14 +24,15 @@ export interface JwtUser {
  * @returns An equivalent User model object.
  */
 const _tokenToUser = (token: jwt.JwtPayload): JwtUser => {
+  // Missing claims must be null like the database columns, or updateUser sees a change on every new token.
   return {
     bceidBusinessName: token.bceid_business_name ?? null,
     sub: token.sub ? token.sub : token.preferred_username,
-    firstName: token.given_name ?? token.given_names,
-    fullName: token.name ?? token.display_name,
-    lastName: token.family_name,
-    email: token.email,
-    idp: token.identity_provider
+    firstName: token.given_name ?? token.given_names ?? null,
+    fullName: token.name ?? token.display_name ?? null,
+    lastName: token.family_name ?? null,
+    email: token.email ?? null,
+    idp: token.identity_provider ?? null
   };
 };
 
