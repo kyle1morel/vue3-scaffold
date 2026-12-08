@@ -54,7 +54,7 @@ onMounted(async () => {
     />
     <Button
       :label="t('ui.actions.logIn')"
-      @click="router.replace({ name: RouteName.LOGIN })"
+      @click="router.replace({ name: RouteName.OIDC_LOGIN })"
     />
   </div>
   <template v-else>

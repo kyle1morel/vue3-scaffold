@@ -140,7 +140,8 @@ describe('OidcCallbackView', () => {
       const { wrapper } = await mountOidcCallbackView();
       await wrapper.find('button').trigger('click');
 
-      expect(mockRouter.replace).toHaveBeenCalledWith({ name: RouteName.LOGIN });
+      expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+      expect(mockRouter.replace).toHaveBeenCalledWith({ name: RouteName.OIDC_LOGIN });
     });
   });
 });

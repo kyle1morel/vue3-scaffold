@@ -6,7 +6,6 @@ export const RouteName = {
   DEVELOPER: 'developer',
   FORBIDDEN: 'forbidden',
   HOME: 'home',
-  LOGIN: 'login',
   NOT_FOUND: 'not_found',
   OIDC_CALLBACK: 'oidc_callback',
   OIDC_LOGIN: 'oidc_login',
