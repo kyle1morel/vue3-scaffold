@@ -1,5 +1,4 @@
 import { ReadableRepository } from './readable.ts';
-import { mapPrismaError } from '#src/db/errors';
 
 import type { Prisma } from '#prismaClient';
 import type { ReadableModelDelegate } from './readable.ts';
@@ -62,18 +61,6 @@ export abstract class WritableRepository<TDelegate> extends ReadableRepository<T
 
   protected withSoftDelete(): SoftDeleteFields {
     return { deletedAt: new Date(), deletedBy: this.principal };
-  }
-
-  //-------------------------
-  // CRUD Helpers
-  //-------------------------
-
-  private async execute<T>(fn: () => Promise<T>): Promise<T> {
-    try {
-      return await fn();
-    } catch (e) {
-      throw mapPrismaError(e);
-    }
   }
 
   //-------------------------

@@ -1,6 +1,9 @@
-import { NotFoundProblem } from '#src/db/errors';
+import { mapPrismaError, NotFoundProblem } from '#src/db/errors';
+import { getLogger } from '#src/utils/log';
 
 import type { Prisma } from '#prismaClient';
+
+const log = getLogger(import.meta.filename);
 
 /**
  * Typed view of a Prisma model delegate. Each method is generic
@@ -59,6 +62,23 @@ export abstract class ReadableRepository<TDelegate> {
     } as A; // Contained assertion: object spread widens, re-pin to `A`
   }
 
+  /**
+   * Runs a Prisma call, translating any error it throws into a Problem.
+   * @param fn - The Prisma call to run.
+   * @returns The call's result.
+   * @throws {@link Problem} The translated error.
+   */
+  protected async execute<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (e) {
+      const problem = mapPrismaError(e);
+      // The Problem replaces Prisma's message and stack, so keep the original where a 5xx needs debugging.
+      if (problem.status >= 500) log.error(e);
+      throw problem;
+    }
+  }
+
   //-------------------------
   // Reads
   //-------------------------
@@ -67,35 +87,35 @@ export abstract class ReadableRepository<TDelegate> {
     args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'count'>>,
     options?: { includeDeleted?: boolean }
   ): Promise<Prisma.Result<TDelegate, A, 'count'>> {
-    return await this.model.count(this.withNotDeleted(args, options?.includeDeleted === true));
+    return this.execute(() => this.model.count(this.withNotDeleted(args, options?.includeDeleted === true)));
   }
 
   public async findMany<A extends Prisma.Args<TDelegate, 'findMany'>>(
     args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findMany'>>,
     options?: { includeDeleted?: boolean }
   ): Promise<Prisma.Result<TDelegate, A, 'findMany'>> {
-    return await this.model.findMany(this.withNotDeleted(args, options?.includeDeleted === true));
+    return this.execute(() => this.model.findMany(this.withNotDeleted(args, options?.includeDeleted === true)));
   }
 
   public async findFirst<A extends Prisma.Args<TDelegate, 'findFirst'>>(
     args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findFirst'>>,
     options?: { includeDeleted?: boolean }
   ): Promise<Prisma.Result<TDelegate, A, 'findFirst'>> {
-    return await this.model.findFirst(this.withNotDeleted(args, options?.includeDeleted === true));
+    return this.execute(() => this.model.findFirst(this.withNotDeleted(args, options?.includeDeleted === true)));
   }
 
   public async findFirstOrThrow<A extends Prisma.Args<TDelegate, 'findFirstOrThrow'>>(
     args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findFirstOrThrow'>>,
     options?: { includeDeleted?: boolean }
   ): Promise<Prisma.Result<TDelegate, A, 'findFirstOrThrow'>> {
-    return await this.model.findFirstOrThrow(this.withNotDeleted(args, options?.includeDeleted === true));
+    return this.execute(() => this.model.findFirstOrThrow(this.withNotDeleted(args, options?.includeDeleted === true)));
   }
 
   public async findUnique<A extends Prisma.Args<TDelegate, 'findUnique'>>(
     args: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findUnique'>>,
     options?: { includeDeleted?: boolean }
   ): Promise<Prisma.Result<TDelegate, A, 'findUnique'>> {
-    return await this.model.findUnique(this.withNotDeleted(args, options?.includeDeleted === true));
+    return this.execute(() => this.model.findUnique(this.withNotDeleted(args, options?.includeDeleted === true)));
   }
 
   public async findUniqueOrThrow<A extends Prisma.Args<TDelegate, 'findUnique'>>(

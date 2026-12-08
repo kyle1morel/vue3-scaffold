@@ -1,8 +1,21 @@
 import { TEST_IDIR_USER_1 } from '#tests/unit/data/index';
 import { prismaTxMock } from '#tests/__mocks__/prismaMock';
+import { Prisma } from '#prismaClient';
+import { DatabaseProblem, NotFoundProblem } from '#src/db/errors';
 import { ReadableRepository } from '#src/repositories/readable';
 
+import type { Mock } from 'vitest';
 import type { PrismaTransactionClient } from '#src/db/database';
+
+const { mockLog } = vi.hoisted(() => ({ mockLog: { error: vi.fn() } }));
+
+vi.mock('#src/utils/log', () => ({
+  getLogger: () => mockLog
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 // Tiny concrete subclass exposing the protected constructor over a real (deep-mocked) delegate.
 class TestReadableRepository extends ReadableRepository<PrismaTransactionClient['user']> {
@@ -12,6 +25,39 @@ class TestReadableRepository extends ReadableRepository<PrismaTransactionClient[
 }
 
 describe('ReadableRepository', () => {
+  describe('execute error handling', () => {
+    it('turns a P2025 from findFirstOrThrow into a not found problem without logging it', async () => {
+      const repo = new TestReadableRepository();
+      prismaTxMock.user.findFirstOrThrow.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('No record was found', { code: 'P2025', clientVersion: 'test' })
+      );
+
+      const result = repo.findFirstOrThrow({ where: { id: 'e1' } });
+
+      await expect(result).rejects.toBeInstanceOf(NotFoundProblem);
+      await expect(result).rejects.toMatchObject({ status: 404 });
+      expect(mockLog.error).not.toHaveBeenCalled();
+    });
+
+    it.each(['count', 'findMany', 'findFirst', 'findFirstOrThrow', 'findUnique'] as const)(
+      'turns an unknown error from %s into a database problem and logs the original',
+      async (method) => {
+        const repo = new TestReadableRepository();
+        const error = new Error('Connection lost');
+        // Indexing the deep mock with a union of method names is too deep for tsc to resolve.
+        (prismaTxMock.user[method] as Mock).mockRejectedValueOnce(error);
+        const read = repo[method] as (args: unknown) => Promise<unknown>;
+
+        const result = read.call(repo, { where: { id: 'e1' } });
+
+        await expect(result).rejects.toBeInstanceOf(DatabaseProblem);
+        await expect(result).rejects.toMatchObject({ status: 500 });
+        expect(mockLog.error).toHaveBeenCalledTimes(1);
+        expect(mockLog.error).toHaveBeenCalledWith(error);
+      }
+    );
+  });
+
   describe('count', () => {
     it('passes args through to the delegate and returns the result', async () => {
       const repo = new TestReadableRepository();
