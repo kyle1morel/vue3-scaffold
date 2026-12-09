@@ -74,22 +74,21 @@ describe('oidc providers', () => {
       expect(res.set).toHaveBeenCalledWith('WWW-Authenticate', expect.stringContaining(`Bearer realm="${AUDIENCE}"`));
     });
 
-    it('throws a 401 Problem if unsupported body authentication is used', () => {
-      const req = {
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        query: {},
-        body: { access_token: 'token' }
-      } as unknown as Request;
+    it.each([
+      ['a form-encoded body', { 'content-type': 'application/x-www-form-urlencoded' }, {}],
+      ['a mixed-case form type', { 'content-type': 'Application/X-WWW-Form-Urlencoded; charset=utf-8' }, {}],
+      ['an access_token in a JSON body', { 'content-type': 'application/json' }, { access_token: 'token' }]
+    ])('throws a 401 Problem if unsupported body authentication is used: %s', (_name, headers, body) => {
+      const req = { headers, query: {}, body } as unknown as Request;
 
-      const action = () => getAuthHeader(req, res);
-
-      expect(action).toThrow(Problem);
-      expect(action).toThrow(
+      expect(() => getAuthHeader(req, res)).toThrow(
         expect.objectContaining({
+          constructor: Problem,
           status: 401,
           detail: 'Unsupported authentication method'
         })
       );
+      expect(res.set).toHaveBeenCalledTimes(1);
       expect(res.set).toHaveBeenCalledWith('WWW-Authenticate', expect.stringContaining(`Bearer realm="${AUDIENCE}"`));
     });
 

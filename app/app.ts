@@ -44,7 +44,6 @@ app.use(
 app.use(compression());
 app.use(cors(DEFAULTCORS));
 app.use(express.json({ limit: process.env.SERVER_BODYLIMIT }));
-app.use(express.urlencoded({ extended: true }));
 app.use(requestSanitizer);
 app.set('query parser', 'extended');
 app.use((_req, res, next) => {

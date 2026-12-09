@@ -42,7 +42,10 @@ export type AuthErrorCodes = 'invalid_request' | 'invalid_token' | 'insufficient
  */
 export function getAuthHeader(req: Request, res: Response): string | undefined {
   const authHeader = req.headers.authorization;
-  const hasBodyAuth = req.headers['content-type'] === 'application/x-www-form-urlencoded' || !!req.body?.access_token;
+  // Without a form parser, a form-body access_token never reaches req.body, so only the content type gives it away.
+  // Compare the bare media type: clients vary its case and may append parameters such as charset.
+  const mediaType = req.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+  const hasBodyAuth = mediaType === 'application/x-www-form-urlencoded' || !!req.body?.access_token;
   const hasQueryAuth = !!req.query.access_token;
 
   // Note: If additional auth methods are enabled, add logic to ensure only one is used at a time.
