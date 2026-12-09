@@ -7,12 +7,6 @@ import { state } from '../../../state.ts';
 const app = express();
 app.use(router);
 
-vi.mock('jwks-rsa', () => ({
-  default: vi.fn().mockReturnValue({
-    getSigningKey: vi.fn()
-  })
-}));
-
 describe('GET /', () => {
   it('should return the root endpoints', async () => {
     const response = await request(app).get('/');

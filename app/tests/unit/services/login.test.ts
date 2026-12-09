@@ -4,8 +4,9 @@ import { mockRepos } from '#tests/__mocks__/unitOfWorkMock';
 import * as userDomain from '#src/domains/user';
 import * as loginService from '#src/services/login';
 import { IdentityProviderKind } from '#src/utils/enums';
+import { Problem } from '#src/utils/index';
 
-import type { JwtPayload } from 'jsonwebtoken';
+import type { TokenPayload } from '#types';
 
 const createUserSpy = vi.spyOn(userDomain, 'createUser');
 const updateUserSpy = vi.spyOn(userDomain, 'updateUser');
@@ -18,7 +19,7 @@ describe('login service', () => {
 
   describe('loginService', () => {
     it('updates an existing user', async () => {
-      const token: JwtPayload = {
+      const token: TokenPayload = {
         sub: 'existing-sub',
         given_name: 'John',
         family_name: 'Doe',
@@ -44,7 +45,7 @@ describe('login service', () => {
     });
 
     it('creates a new user if none exists', async () => {
-      const token: JwtPayload = {
+      const token: TokenPayload = {
         sub: 'new-sub',
         given_name: 'Jane',
         family_name: 'Smith',
@@ -68,7 +69,7 @@ describe('login service', () => {
     });
 
     it('maps missing claims to null', async () => {
-      const token: JwtPayload = { sub: 'sparse-sub', identity_provider: IdentityProviderKind.AZUREIDIR };
+      const token: TokenPayload = { sub: 'sparse-sub', identity_provider: IdentityProviderKind.AZUREIDIR };
       const mockUser = { id: 'user-3', sub: 'sparse-sub' };
 
       mockRepos.user.findBySub.mockResolvedValueOnce(mockUser as never);
@@ -86,6 +87,36 @@ describe('login service', () => {
         email: null,
         idp: IdentityProviderKind.AZUREIDIR
       });
+    });
+
+    it('falls back to preferred_username when the token has no sub', async () => {
+      const token: TokenPayload = {
+        preferred_username: 'fallback-sub',
+        identity_provider: IdentityProviderKind.AZUREIDIR
+      };
+      const mockUser = { id: 'user-4', sub: 'fallback-sub' };
+
+      mockRepos.user.findBySub.mockResolvedValueOnce(mockUser as never);
+      updateUserSpy.mockResolvedValueOnce(mockUser as never);
+
+      await loginService.loginService(token);
+
+      expect(mockRepos.user.findBySub).toHaveBeenCalledTimes(1);
+      expect(mockRepos.user.findBySub).toHaveBeenCalledWith('fallback-sub');
+    });
+
+    it('rejects a token with neither a sub nor a preferred_username', async () => {
+      const token: TokenPayload = { identity_provider: IdentityProviderKind.AZUREIDIR };
+
+      const action = loginService.loginService(token);
+
+      await expect(action).rejects.toThrow(Problem);
+      await expect(action).rejects.toMatchObject({
+        status: 403,
+        detail: 'Authentication token has neither a sub nor a preferred_username claim'
+      });
+      expect(mockRepos.user.findBySub).not.toHaveBeenCalled();
+      expect(createUserSpy).not.toHaveBeenCalled();
     });
   });
 });

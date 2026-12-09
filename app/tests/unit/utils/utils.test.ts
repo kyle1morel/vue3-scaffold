@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { AuthType, IdentityProviderKind } from '#src/utils/enums';
 import * as utils from '#src/utils/utils';
 
-import type { JwtPayload } from 'jsonwebtoken';
+import type { TokenPayload } from '#types';
 import type { Mock } from 'vitest';
 
 vi.mock('node:fs', () => ({
@@ -16,7 +16,7 @@ vi.mock('#src/utils/log', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() })
 }));
 
-const TOKEN_PAYLOAD: JwtPayload = {
+const TOKEN_PAYLOAD: TokenPayload = {
   sub: '12345678-90ab-cdef-1234-567890abcdef',
   identity_provider: 'azureidir',
   idir_username: 'alice.smith',
