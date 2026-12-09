@@ -1,6 +1,6 @@
 import { flushPromises } from '@vue/test-utils';
-import { AxiosError } from 'axios';
 
+import { ApiError } from '@/services/apiError';
 import { getCurrentUser } from '@/services/user';
 import { RouteName, StorageKey } from '@/utils/enums';
 import OidcCallbackView from '@/views/oidc/OidcCallbackView.vue';
@@ -28,8 +28,8 @@ vi.mock('vue-router', () => ({
 
 const testEntrypoint = '/custom-route';
 
-function testAxiosError(status: number) {
-  return new AxiosError('Request failed', undefined, undefined, undefined, { status } as never);
+function testApiError(status: number) {
+  return new ApiError('Request failed', { status });
 }
 
 // Mount
@@ -95,7 +95,7 @@ describe('OidcCallbackView', () => {
 
   describe('login failure', () => {
     it('removes the user and shows the deactivated message when the API forbids them', async () => {
-      vi.mocked(getCurrentUser).mockRejectedValueOnce(testAxiosError(403));
+      vi.mocked(getCurrentUser).mockRejectedValueOnce(testApiError(403));
 
       const { wrapper } = await mountOidcCallbackView();
 
@@ -106,7 +106,7 @@ describe('OidcCallbackView', () => {
     });
 
     it('removes the user and shows the failed message when the API request fails', async () => {
-      vi.mocked(getCurrentUser).mockRejectedValueOnce(testAxiosError(500));
+      vi.mocked(getCurrentUser).mockRejectedValueOnce(testApiError(500));
 
       const { wrapper } = await mountOidcCallbackView();
 
@@ -127,7 +127,7 @@ describe('OidcCallbackView', () => {
 
     it('keeps the stored entrypoint for the next login attempt', async () => {
       sessionStorage.setItem(StorageKey.AUTH, testEntrypoint);
-      vi.mocked(getCurrentUser).mockRejectedValueOnce(testAxiosError(500));
+      vi.mocked(getCurrentUser).mockRejectedValueOnce(testApiError(500));
 
       await mountOidcCallbackView();
 
@@ -135,7 +135,7 @@ describe('OidcCallbackView', () => {
     });
 
     it('goes to the login page when log in is clicked', async () => {
-      vi.mocked(getCurrentUser).mockRejectedValueOnce(testAxiosError(500));
+      vi.mocked(getCurrentUser).mockRejectedValueOnce(testApiError(500));
 
       const { wrapper } = await mountOidcCallbackView();
       await wrapper.find('button').trigger('click');

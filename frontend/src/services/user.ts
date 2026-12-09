@@ -1,7 +1,7 @@
 import { api } from './apiClient';
 import { createRouteBuilder } from './routeBuilder';
 
-import type { RequestBody, User } from '@/types';
+import type { RequestBody, ResponseBody } from '@/types';
 
 /**
  * Base route builder and endpoint definitions for this resource.
@@ -19,8 +19,8 @@ const userRoutes = {
  * Gets the logged in user, which also records their login in the API.
  * @returns A promise resolving to the current user.
  */
-export function getCurrentUser(): Promise<User> {
-  return api.get<User>(userRoutes.me());
+export function getCurrentUser(): Promise<ResponseBody<'getCurrentUser'>> {
+  return api.get(userRoutes.me());
 }
 
 /**
@@ -28,6 +28,6 @@ export function getCurrentUser(): Promise<User> {
  * @param req - Optional search criteria.
  * @returns A promise resolving to matching users.
  */
-export function searchUsers(req: RequestBody<'searchUsers'>): Promise<User[]> {
-  return api.post<User[]>(userRoutes.search(), req);
+export function searchUsers(req: RequestBody<'searchUsers'>): Promise<ResponseBody<'searchUsers'>> {
+  return api.post(userRoutes.search(), req);
 }

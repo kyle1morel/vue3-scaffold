@@ -94,6 +94,15 @@ export default class AuthService {
   }
 
   /**
+   * Renews the session without leaving the page.
+   * @returns The renewed user, or null if none was returned.
+   * @throws If the session can't be renewed, such as when the identity provider session has ended.
+   */
+  public async renew(): Promise<User | null> {
+    return AuthService._userManager.signinSilent();
+  }
+
+  /**
    * Clears the stored user without redirecting to the OIDC logout.
    * @returns Resolves once the user is removed.
    */

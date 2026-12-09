@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { isAxiosError } from 'axios';
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
 import { Button, InlineAlert } from '@/components/bcds';
 import { Spinner } from '@/components/layout';
-import { getCurrentUser } from '@/services';
+import { getCurrentUser, isApiError } from '@/services';
 import { useAuthNStore } from '@/store';
 import { RouteName, StorageKey } from '@/utils/enums';
 
@@ -29,7 +28,7 @@ onMounted(async () => {
     // Don't leave the app showing a user the API rejected.
     await authnStore.removeUser();
     error.value =
-      isAxiosError(e) && e.response?.status === 403
+      isApiError(e) && e.status === 403
         ? t('views.oidcCallback.errors.deactivated')
         : t('views.oidcCallback.errors.failed');
     return;
