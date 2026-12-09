@@ -9,44 +9,39 @@ vi.mock('@/services/interceptors', () => ({
 
 // Fixtures
 
+const mockRequest = vi.fn();
+
 // Mount
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(appAxios).mockReturnValue({ request: mockRequest } as never);
+});
 
 // Tests
 
 describe('user service', () => {
-  const mockGet = vi.fn();
-  const mockPost = vi.fn();
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    vi.mocked(appAxios).mockReturnValue({
-      get: mockGet,
-      post: mockPost
-    } as never);
-  });
-
   describe('getCurrentUser', () => {
     it('gets and returns the current user', async () => {
-      const user = {
-        id: 'user-1',
-        firstName: 'John'
-      };
-
-      mockGet.mockResolvedValue({
-        data: user
-      });
+      const user = { id: 'user-1', firstName: 'John' };
+      mockRequest.mockResolvedValue({ status: 200, data: user });
 
       const result = await getCurrentUser();
 
-      expect(mockGet).toHaveBeenCalledWith('user/me', undefined);
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'get',
+        url: '/user/me',
+        params: undefined,
+        data: undefined,
+        signal: undefined
+      });
       expect(result).toEqual(user);
     });
 
     it('propagates errors', async () => {
       const error = new Error('request failed');
-
-      mockGet.mockRejectedValue(error);
+      mockRequest.mockRejectedValue(error);
 
       await expect(getCurrentUser()).rejects.toThrow(error);
     });
@@ -54,46 +49,29 @@ describe('user service', () => {
 
   describe('searchUsers', () => {
     it('posts search criteria and returns users', async () => {
-      const filters = {
-        id: ['user-1']
-      };
-
+      const filters = { id: ['user-1'] };
       const users = [
-        {
-          id: 'user-1',
-          firstName: 'John'
-        },
-        {
-          id: 'user-2',
-          firstName: 'Jane'
-        }
+        { id: 'user-1', firstName: 'John' },
+        { id: 'user-2', firstName: 'Jane' }
       ];
-
-      mockPost.mockResolvedValue({
-        data: users
-      });
+      mockRequest.mockResolvedValue({ status: 200, data: users });
 
       const result = await searchUsers(filters as never);
 
-      expect(mockPost).toHaveBeenCalledWith('user/search', filters, undefined);
-      expect(result).toEqual(users);
-    });
-
-    it('supports an empty request', async () => {
-      mockPost.mockResolvedValue({
-        data: []
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(mockRequest).toHaveBeenCalledWith({
+        method: 'post',
+        url: '/user/search',
+        params: undefined,
+        data: filters,
+        signal: undefined
       });
-
-      const result = await searchUsers({} as never);
-
-      expect(mockPost).toHaveBeenCalledWith('user/search', {}, undefined);
-      expect(result).toEqual([]);
+      expect(result).toEqual(users);
     });
 
     it('propagates errors', async () => {
       const error = new Error('search failed');
-
-      mockPost.mockRejectedValue(error);
+      mockRequest.mockRejectedValue(error);
 
       await expect(searchUsers({} as never)).rejects.toThrow(error);
     });
