@@ -12,6 +12,7 @@ vi.mock('#src/db/unitOfWork', () => ({
     execute: vi.fn(async (fn: (repos: Repositories, tx: unknown) => unknown) => fn(mockRepos, prismaTxMock)),
     executeRaw: vi.fn(async (fn: (tx: unknown, principal: string) => unknown, _opts?: unknown, principal = 'SYS') =>
       fn(prismaTxMock, principal)
-    )
+    ),
+    read: vi.fn(async (fn: (repos: Repositories) => unknown) => fn(mockRepos))
   }
 }));

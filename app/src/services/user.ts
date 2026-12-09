@@ -9,7 +9,7 @@ import type { User, UserSearchParameters } from '#types';
  * @throws {@link NotFoundProblem} When no user has the id.
  */
 export const getUserService = async (id: string): Promise<User> => {
-  return await unitOfWork.execute(async ({ user }) => await user.findUniqueOrThrow({ where: { id } }));
+  return await unitOfWork.read(async ({ user }) => await user.findUniqueOrThrow({ where: { id } }));
 };
 
 /**
@@ -26,5 +26,5 @@ export const getUserService = async (id: string): Promise<User> => {
  * @returns A Promise that resolves into a list of users from search params.
  */
 export const searchUsersService = async (params: UserSearchParameters): Promise<User[]> => {
-  return await unitOfWork.execute(async ({ user }) => await user.search(params));
+  return await unitOfWork.read(async ({ user }) => await user.search(params));
 };

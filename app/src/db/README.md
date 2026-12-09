@@ -13,7 +13,7 @@ db/                       - Database Root
     └── migrations/       - Helper functions for migrations
 database.ts               - Defines the Prisma database and database health checks
 errors.ts                 - Prisma error helpers
-unitOfWork.ts             - Transaction scoped repository provider
+unitOfWork.ts             - Repository provider for transactions and transaction-free reads
 url.ts                    - Builds the Postgres connection string from the SERVER_DB_* variables
 ```
 
