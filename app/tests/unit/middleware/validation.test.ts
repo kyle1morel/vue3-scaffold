@@ -11,7 +11,6 @@ import type Problem from '#src/utils/problem';
 function buildApp(schema: Record<string, ZodType>) {
   const app = express();
   app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
 
   app.post('/echo', validate(schema), (req: Request, res: Response) => {
     res.status(201).json(req.body);

@@ -8,7 +8,6 @@ import type { Request, Response } from 'express';
 function buildApp() {
   const app = express();
   app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
   app.use(requestSanitizer);
   app.post('/echo', (req: Request, res: Response) => {
     res.status(200).json(req.body);
@@ -117,16 +116,6 @@ describe('requestSanitizer middleware', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ n: 42, f: false, t: true, nil: null, s: 'ok' });
     expect('undef' in res.body).toBe(false);
-  });
-
-  it('works with application/x-www-form-urlencoded', async () => {
-    const res = await request(buildApp())
-      .post('/echo')
-      .set('content-type', 'application/x-www-form-urlencoded')
-      .send('a=a%00a&b=b&arr=x&arr=y%00');
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ a: 'aa', b: 'b', arr: ['x', 'y'] });
   });
 
   it('GET with no body is a no-op (does not throw)', async () => {

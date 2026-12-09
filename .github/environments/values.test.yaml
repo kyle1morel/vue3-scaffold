@@ -6,7 +6,7 @@ config:
     FRONTEND_OIDC_AUTHORITY: https://test.loginproxy.gov.bc.ca/auth/realms/standard
     FRONTEND_OIDC_CLIENTID: ~
     SERVER_APIPATH: /v1
-    SERVER_BODYLIMIT: 30mb
+    SERVER_BODYLIMIT: 1mb
     SERVER_DB_PORT: "5432"
     SERVER_ENV: test
     SERVER_LOGLEVEL: info
