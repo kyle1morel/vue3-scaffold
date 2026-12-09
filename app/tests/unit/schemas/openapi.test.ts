@@ -4,12 +4,6 @@ import { schema as userSchema } from '#src/schemas/request/user';
 
 import type { OperationObject } from 'openapi3-ts/oas30';
 
-vi.mock('jwks-rsa', () => ({
-  default: vi.fn().mockReturnValue({
-    getSigningKey: vi.fn()
-  })
-}));
-
 // Importing '#src/routes/index' above pulls in every v1 route file, so every openapiRoute() call
 // has run and registered its schemas before getSpec() builds the document below - this is what
 // actually exercises OpenApiGeneratorV3 against the full registry, unlike routes/v1/docs.test.ts

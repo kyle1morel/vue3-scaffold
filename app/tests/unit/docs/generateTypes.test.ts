@@ -7,12 +7,6 @@ import '#src/routes/index';
 import { getSpec } from '#src/docs/docs';
 import { buildTypesOutput } from '#src/docs/generateTypes';
 
-vi.mock('jwks-rsa', () => ({
-  default: vi.fn().mockReturnValue({
-    getSigningKey: vi.fn()
-  })
-}));
-
 const SPEC_PATH = join(process.cwd(), 'src/docs/v1.api-spec.yaml');
 const TYPES_PATH = join(process.cwd(), '../frontend/src/types/api/generated.ts');
 const REGENERATE = 'Out of date: run `npm run docs:types` in app/';

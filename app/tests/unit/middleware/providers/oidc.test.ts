@@ -2,7 +2,7 @@ import { getAuthHeader, getBearerToken, setAuthHeader } from '#src/middleware/pr
 import { Problem } from '#src/utils/index';
 
 import type { Request, Response } from 'express';
-import type { JwksClient } from 'jwks-rsa';
+import type { JWTVerifyGetKey } from 'jose';
 import type { Mock } from 'vitest';
 import type { AuthErrorAttributes } from '#src/middleware/providers/oidc';
 
@@ -10,11 +10,10 @@ const AUDIENCE = 'vue3-scaffold-test';
 
 vi.stubEnv('SERVER_OIDC_AUDIENCE', AUDIENCE);
 
-vi.mock('jwks-rsa', () => ({
-  default: vi.fn().mockReturnValue({
-    getSigningKey: vi.fn()
-  })
-}));
+// Hoisted so the same mock survives the vi.resetModules() calls below.
+const { createRemoteJWKSet } = vi.hoisted(() => ({ createRemoteJWKSet: vi.fn() }));
+
+vi.mock('jose', () => ({ createRemoteJWKSet }));
 
 vi.mock('#src/utils/log', () => ({
   getLogger: () => ({ debug: vi.fn() })
@@ -141,29 +140,37 @@ describe('oidc providers', () => {
     });
   });
 
-  describe('getJwksClient', () => {
-    let getJwksClient: () => Promise<JwksClient>;
+  describe('getJwks', () => {
+    const JWKS_URI = 'https://auth.example.com/.well-known/jwks.json';
+    const remoteJwks = vi.fn();
+    let getJwks: () => Promise<JWTVerifyGetKey>;
 
     beforeEach(async () => {
       vi.resetModules();
+      createRemoteJWKSet.mockReturnValue(remoteJwks);
 
-      getJwksClient = (await import('#src/middleware/providers/oidc')).getJwksClient;
+      getJwks = (await import('#src/middleware/providers/oidc')).getJwks;
     });
 
-    it('creates a JWKS client and caches the promise', async () => {
+    it('creates the remote key set from the jwks_uri and caches the promise', async () => {
       vi.stubEnv('SERVER_OIDC_AUTHORITY', 'https://auth.example.com/');
 
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: vi.fn().mockResolvedValue({ jwks_uri: 'https://auth.example.com/.well-known/jwks.json' })
+        json: vi.fn().mockResolvedValue({ jwks_uri: JWKS_URI })
       });
 
-      const client1 = await getJwksClient();
-      const client2 = await getJwksClient();
+      const jwks1 = await getJwks();
+      const jwks2 = await getJwks();
 
-      expect(client1).toBeDefined();
-      expect(client1).toBe(client2);
+      expect(jwks1).toBe(remoteJwks);
+      expect(jwks2).toBe(jwks1);
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      expect(createRemoteJWKSet).toHaveBeenCalledTimes(1);
+      expect(createRemoteJWKSet).toHaveBeenCalledWith(new URL(JWKS_URI), {
+        cacheMaxAge: 600000,
+        timeoutDuration: 30000
+      });
     });
 
     it('clears the cache if getJwksUri fails, allowing subsequent retries', async () => {
@@ -175,28 +182,42 @@ describe('oidc providers', () => {
         statusText: 'Internal Server Error'
       });
 
-      await expect(getJwksClient()).rejects.toThrow('Failed to load OIDC Provider configuration');
+      await expect(getJwks()).rejects.toThrow('Failed to load OIDC Provider configuration');
+      expect(createRemoteJWKSet).not.toHaveBeenCalled();
 
       (globalThis.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: vi.fn().mockResolvedValueOnce({ jwks_uri: 'https://auth.example.com/.well-known/jwks.json' })
+        json: vi.fn().mockResolvedValueOnce({ jwks_uri: JWKS_URI })
       });
 
-      const client = await getJwksClient();
+      const jwks = await getJwks();
 
-      expect(client).toBeDefined();
+      expect(jwks).toBe(remoteJwks);
       expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+      expect(createRemoteJWKSet).toHaveBeenCalledTimes(1);
+      expect(createRemoteJWKSet).toHaveBeenCalledWith(new URL(JWKS_URI), expect.any(Object));
+    });
+
+    it('rejects a jwks_uri that is not a valid URL', async () => {
+      vi.stubEnv('SERVER_OIDC_AUTHORITY', 'https://auth.example.com');
+
+      globalThis.fetch = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValueOnce({ jwks_uri: 'not a url' }) });
+
+      await expect(getJwks()).rejects.toThrow(TypeError);
+      expect(createRemoteJWKSet).not.toHaveBeenCalled();
     });
   });
 
   describe('getJwksUri', () => {
-    let getJwksClient: () => Promise<JwksClient>;
+    let getJwks: () => Promise<JWTVerifyGetKey>;
     let getJwksUri: () => Promise<string>;
 
     beforeEach(async () => {
       vi.resetModules();
 
-      getJwksClient = (await import('#src/middleware/providers/oidc')).getJwksClient;
+      getJwks = (await import('#src/middleware/providers/oidc')).getJwks;
       getJwksUri = (await import('#src/middleware/providers/oidc')).getJwksUri;
     });
 
@@ -282,7 +303,7 @@ describe('oidc providers', () => {
         statusText: 'Internal Server Error'
       });
 
-      await expect(getJwksClient()).rejects.toThrow('Failed to load OIDC Provider configuration');
+      await expect(getJwks()).rejects.toThrow('Failed to load OIDC Provider configuration');
     });
 
     it('clears the cache on failure allowing subsequent calls to retry the network', async () => {

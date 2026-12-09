@@ -1,14 +1,14 @@
-import jwksRsa from 'jwks-rsa';
+import { createRemoteJWKSet } from 'jose';
 
 import { Problem } from '#src/utils/index';
 import { getLogger } from '#src/utils/log';
 
 import type { Request, Response } from 'express';
-import type { JwksClient } from 'jwks-rsa';
+import type { JWTVerifyGetKey } from 'jose';
 
 const log = getLogger(import.meta.filename);
 
-let jwksClientPromise: Promise<JwksClient> | null = null;
+let jwksPromise: Promise<JWTVerifyGetKey> | null = null;
 let jwksUriPromise: Promise<string> | null = null;
 
 /**
@@ -80,36 +80,33 @@ export function getBearerToken(authHeader: string, req: Request, res: Response):
 }
 
 /**
- * Yields an instance of the JWKS client using the provided configuration.
- * @returns An instance of the JWKS client.
+ * Yields the OpenID Provider's remote JSON Web Key Set, which resolves the key that signed a token.
+ * It fetches the keys on first use and again once they are 10 minutes old, or when a token names a key it doesn't
+ * have. It refetches at most once every 30 seconds, so tokens with made-up key ids can't flood the provider.
+ * @returns The key resolver to pass to `jwtVerify`.
  * @throws {@link Error} or {@link TypeError} If the underlying OIDC configuration fetch fails or is invalid.
  */
-export async function getJwksClient(): Promise<JwksClient> {
-  if (jwksClientPromise !== null) {
-    log.debug('Fetching JWKS Client (cached)');
-    return jwksClientPromise;
+export async function getJwks(): Promise<JWTVerifyGetKey> {
+  if (jwksPromise !== null) {
+    log.debug('Fetching JWKS (cached)');
+    return jwksPromise;
   }
 
   // Promise lock to prevent multiple concurrent lookups.
-  jwksClientPromise = (async () => {
+  jwksPromise = (async () => {
     try {
-      log.debug('Fetching JWKS Client');
-      return jwksRsa({
-        cache: true,
-        cacheMaxEntries: 5,
+      log.debug('Fetching JWKS');
+      return createRemoteJWKSet(new URL(await getJwksUri()), {
         cacheMaxAge: 600000, // 10 minutes
-        jwksRequestsPerMinute: 10,
-        jwksUri: await getJwksUri(),
-        rateLimit: true,
-        timeout: 30000 // 30 seconds
+        timeoutDuration: 30000 // 30 seconds
       });
     } catch (error) {
-      jwksClientPromise = null;
+      jwksPromise = null;
       throw error;
     }
   })();
 
-  return jwksClientPromise;
+  return jwksPromise;
 }
 
 /**

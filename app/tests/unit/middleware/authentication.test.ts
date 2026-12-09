@@ -1,4 +1,4 @@
-import jwt from 'jsonwebtoken';
+import { errors, jwtVerify } from 'jose';
 
 import {
   getLoggedInUser,
@@ -20,13 +20,11 @@ const AUTHORITY = 'https://auth.example.com';
 vi.stubEnv('SERVER_OIDC_AUDIENCE', AUDIENCE);
 vi.stubEnv('SERVER_OIDC_AUTHORITY', AUTHORITY);
 
-vi.mock('jsonwebtoken', () => {
-  const mock = {
-    decode: vi.fn(),
-    verify: vi.fn()
-  };
-  return { default: mock, ...mock };
-});
+// Keeps jose's real error classes, so the tests can throw what jwtVerify throws.
+vi.mock('jose', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('jose')>()),
+  jwtVerify: vi.fn()
+}));
 
 vi.mock('#src/utils/log', () => ({
   getLogger: () => ({ error: vi.fn() })
@@ -35,7 +33,7 @@ vi.mock('#src/utils/log', () => ({
 vi.mock('#src/middleware/providers/oidc', () => ({
   getAuthHeader: vi.fn(),
   getBearerToken: vi.fn(),
-  getJwksClient: vi.fn(),
+  getJwks: vi.fn(),
   setAuthHeader: vi.fn()
 }));
 
@@ -44,11 +42,10 @@ vi.mock('#src/services/login', () => ({
 }));
 
 describe('authentication middleware', () => {
-  const mockedJwtDecode = vi.mocked(jwt.decode);
-  const mockedJwtVerify = vi.mocked(jwt.verify);
+  const mockedJwtVerify = vi.mocked(jwtVerify);
   const mockedGetAuthHeader = vi.mocked(oidcProviders.getAuthHeader);
   const mockedGetBearerToken = vi.mocked(oidcProviders.getBearerToken);
-  const mockedGetJwksClient = vi.mocked(oidcProviders.getJwksClient);
+  const mockedGetJwks = vi.mocked(oidcProviders.getJwks);
   const mockedSetAuthHeader = vi.mocked(oidcProviders.setAuthHeader);
   const mockedLogin = vi.mocked(loginService);
 
@@ -239,12 +236,14 @@ describe('authentication middleware', () => {
   });
 
   describe('getVerifiedPayload', () => {
+    const jwks = vi.fn();
     let req: Partial<Request>;
     let res: Partial<Response>;
 
     beforeEach(() => {
       req = { originalUrl: '/test' };
       res = { set: vi.fn() };
+      mockedGetJwks.mockResolvedValue(jwks);
     });
 
     it('returns the cached payload directly and skips verification if token is in cache', async () => {
@@ -256,56 +255,8 @@ describe('authentication middleware', () => {
       const result = await getVerifiedPayload(token, req as Request, res as Response);
 
       expect(result).toEqual(cachedPayload);
-      expect(mockedJwtDecode).not.toHaveBeenCalled();
+      expect(mockedGetJwks).not.toHaveBeenCalled();
       expect(mockedJwtVerify).not.toHaveBeenCalled();
-    });
-
-    it('throws a 401 Problem if the token cannot be decoded', async () => {
-      const token = 'undecodable-token';
-      mockedJwtDecode.mockReturnValue(null);
-
-      const action = getVerifiedPayload(token, req as Request, res as Response);
-
-      await expect(action).rejects.toThrow(Problem);
-      await expect(action).rejects.toMatchObject({ status: 401, detail: 'Malformed authentication token' });
-      expect(mockedSetAuthHeader).toHaveBeenCalledWith(res, { realm: AUDIENCE, error: 'invalid_token' });
-    });
-
-    it('throws a 401 Problem if jwt.verify throws an error', async () => {
-      const token = 'invalid-signature-token';
-
-      mockedJwtDecode.mockReturnValue({ header: { kid: 'key-id' } } as never);
-      mockedGetJwksClient.mockResolvedValue({
-        getSigningKey: vi.fn().mockResolvedValue({ getPublicKey: () => 'public-key' })
-      } as never);
-      mockedJwtVerify.mockImplementation(() => {
-        throw new Error('jwt expired');
-      });
-
-      const action = getVerifiedPayload(token, req as Request, res as Response);
-
-      await expect(action).rejects.toThrow(Problem);
-      await expect(action).rejects.toMatchObject({ status: 401, detail: 'Invalid or expired authentication token' });
-      expect(mockedSetAuthHeader).toHaveBeenCalledWith(res, { realm: AUDIENCE, error: 'invalid_token' });
-    });
-
-    it('throws a 401 Problem if jwt.verify returns a string payload', async () => {
-      const token = 'string-payload-token';
-
-      mockedJwtDecode.mockReturnValue({ header: { kid: 'key-id' } } as never);
-      mockedGetJwksClient.mockResolvedValue({
-        getSigningKey: vi.fn().mockResolvedValue({ getPublicKey: () => 'public-key' })
-      } as never);
-      mockedJwtVerify.mockReturnValue('this-is-just-a-string-not-json' as never);
-
-      const action = getVerifiedPayload(token, req as Request, res as Response);
-
-      await expect(action).rejects.toThrow(Problem);
-      await expect(action).rejects.toMatchObject({
-        status: 401,
-        detail: 'Authentication token payload is not a valid JSON object'
-      });
-      expect(mockedSetAuthHeader).toHaveBeenCalledWith(res, { realm: AUDIENCE, error: 'invalid_token' });
     });
 
     it('returns the payload and caches it if verification succeeds and expiration is in the future', async () => {
@@ -313,26 +264,19 @@ describe('authentication middleware', () => {
       const futureExp = Math.floor(Date.now() / 1000) + 3600;
       const validPayload = { sub: 'user-456', exp: futureExp };
 
-      mockedJwtDecode.mockReturnValue({ header: { kid: 'key-id' } } as never);
-      mockedGetJwksClient.mockResolvedValue({
-        getSigningKey: vi.fn().mockResolvedValue({ getPublicKey: () => 'public-key' })
-      } as never);
-      mockedJwtVerify.mockReturnValue(validPayload as never);
+      mockedJwtVerify.mockResolvedValue({ payload: validPayload, protectedHeader: { alg: 'RS256' } } as never);
 
       const result = await getVerifiedPayload(token, req as Request, res as Response);
 
       expect(result).toEqual(validPayload);
       expect(jwtPayloadCache.has(token)).toBe(true);
       expect(jwtPayloadCache.get(token)).toEqual(validPayload);
-      expect(mockedJwtVerify).toHaveBeenCalledWith(
-        token,
-        'public-key',
-        expect.objectContaining({
-          algorithms: ['RS256'],
-          audience: AUDIENCE,
-          issuer: AUTHORITY
-        })
-      );
+      expect(mockedJwtVerify).toHaveBeenCalledTimes(1);
+      expect(mockedJwtVerify).toHaveBeenCalledWith(token, jwks, {
+        algorithms: ['RS256'],
+        audience: AUDIENCE,
+        issuer: AUTHORITY
+      });
     });
 
     it('returns the payload but does not cache it if expiration is in the past', async () => {
@@ -340,11 +284,7 @@ describe('authentication middleware', () => {
       const pastExp = Math.floor(Date.now() / 1000) - 3600;
       const invalidPayload = { sub: 'user-789', exp: pastExp };
 
-      mockedJwtDecode.mockReturnValue({ header: { kid: 'key-id' } } as never);
-      mockedGetJwksClient.mockResolvedValue({
-        getSigningKey: vi.fn().mockResolvedValue({ getPublicKey: () => 'public-key' })
-      } as never);
-      mockedJwtVerify.mockReturnValue(invalidPayload as never);
+      mockedJwtVerify.mockResolvedValue({ payload: invalidPayload, protectedHeader: { alg: 'RS256' } } as never);
 
       const result = await getVerifiedPayload(token, req as Request, res as Response);
 
@@ -356,11 +296,7 @@ describe('authentication middleware', () => {
       const token = 'no-exp-token';
       const noExpPayload = { sub: 'user-789' };
 
-      mockedJwtDecode.mockReturnValue({ header: { kid: 'key-id' } } as never);
-      mockedGetJwksClient.mockResolvedValue({
-        getSigningKey: vi.fn().mockResolvedValue({ getPublicKey: () => 'public-key' })
-      } as never);
-      mockedJwtVerify.mockReturnValue(noExpPayload as never);
+      mockedJwtVerify.mockResolvedValue({ payload: noExpPayload, protectedHeader: { alg: 'RS256' } } as never);
 
       const result = await getVerifiedPayload(token, req as Request, res as Response);
 
@@ -368,35 +304,53 @@ describe('authentication middleware', () => {
       expect(jwtPayloadCache.has(token)).toBe(false);
     });
 
-    it('throws a 401 Problem if the token header is missing a kid (Key ID)', async () => {
-      const token = 'missing-kid-token';
+    it('rethrows a failure to set up the key set, so it is reported as a server error', async () => {
+      const error = new Error('Failed to load OIDC Provider configuration: 503 Service Unavailable');
+      mockedGetJwks.mockRejectedValue(error);
 
-      mockedJwtDecode.mockReturnValue({ header: { alg: 'RS256' } } as never);
-
-      const action = getVerifiedPayload(token, req as Request, res as Response);
-
-      await expect(action).rejects.toThrow(Problem);
-      await expect(action).rejects.toMatchObject({ status: 401, detail: 'Malformed authentication token' });
-      expect(mockedSetAuthHeader).toHaveBeenCalledWith(res, { realm: AUDIENCE, error: 'invalid_token' });
+      await expect(getVerifiedPayload('any-token', req as Request, res as Response)).rejects.toBe(error);
+      expect(mockedJwtVerify).not.toHaveBeenCalled();
+      expect(mockedSetAuthHeader).not.toHaveBeenCalled();
     });
 
-    it('throws a 401 Problem if jwksClient fails to find the signing key (invalid kid)', async () => {
-      const token = 'unknown-kid-token';
+    it.each([
+      ['the token is not a compact JWS', new errors.JWSInvalid('Invalid Compact JWS')],
+      ['the claims set is not a JSON object', new errors.JWTInvalid('JWT Claims Set must be a top-level JSON object')]
+    ])('throws a 401 malformed Problem if %s', async (_case, error) => {
+      mockedJwtVerify.mockRejectedValue(error);
 
-      mockedJwtDecode.mockReturnValue({ header: { kid: 'unknown-key-id' } } as never);
-
-      mockedGetJwksClient.mockResolvedValue({
-        getSigningKey: vi.fn().mockRejectedValue(new Error('Signing key not found'))
-      } as never);
-
-      const action = getVerifiedPayload(token, req as Request, res as Response);
+      const action = getVerifiedPayload('malformed-token', req as Request, res as Response);
 
       await expect(action).rejects.toThrow(Problem);
       await expect(action).rejects.toMatchObject({
         status: 401,
-        detail: 'Invalid or expired authentication token'
+        detail: 'Malformed authentication token',
+        instance: '/test'
       });
+      expect(mockedSetAuthHeader).toHaveBeenCalledTimes(1);
       expect(mockedSetAuthHeader).toHaveBeenCalledWith(res, { realm: AUDIENCE, error: 'invalid_token' });
+    });
+
+    it.each([
+      ['the token has expired', new errors.JWTExpired('"exp" claim timestamp check failed', {}, 'exp')],
+      ['a claim does not match', new errors.JWTClaimValidationFailed('unexpected "aud" claim value', {}, 'aud')],
+      ['the signature does not verify', new errors.JWSSignatureVerificationFailed()],
+      ['the key set has no key for the token', new errors.JWKSNoMatchingKey()],
+      ['the key set cannot be fetched', new TypeError('fetch failed')]
+    ])('throws a 401 invalid Problem if %s', async (_case, error) => {
+      mockedJwtVerify.mockRejectedValue(error);
+
+      const action = getVerifiedPayload('invalid-token', req as Request, res as Response);
+
+      await expect(action).rejects.toThrow(Problem);
+      await expect(action).rejects.toMatchObject({
+        status: 401,
+        detail: 'Invalid or expired authentication token',
+        instance: '/test'
+      });
+      expect(mockedSetAuthHeader).toHaveBeenCalledTimes(1);
+      expect(mockedSetAuthHeader).toHaveBeenCalledWith(res, { realm: AUDIENCE, error: 'invalid_token' });
+      expect(jwtPayloadCache.has('invalid-token')).toBe(false);
     });
   });
 });

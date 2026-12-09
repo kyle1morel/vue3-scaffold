@@ -1,19 +1,18 @@
-import jwt from 'jsonwebtoken';
+import { errors, jwtVerify } from 'jose';
 import { LRUCache } from 'lru-cache';
 
-import { getAuthHeader, getBearerToken, getJwksClient, setAuthHeader } from './providers/oidc.ts';
+import { getAuthHeader, getBearerToken, getJwks, setAuthHeader } from './providers/oidc.ts';
 import { loginService } from '#src/services/login';
 import { AuthType } from '#src/utils/enums';
 import { Problem } from '#src/utils/index';
 import { getLogger } from '#src/utils/log';
 
 import type { NextFunction, Request, Response } from 'express';
-import type { JwtPayload } from 'jsonwebtoken';
-import type { User } from '#types';
+import type { TokenPayload, User } from '#types';
 
 const log = getLogger(import.meta.filename);
 
-export const jwtPayloadCache = new LRUCache<string, jwt.JwtPayload>({
+export const jwtPayloadCache = new LRUCache<string, TokenPayload>({
   allowStale: false,
   max: 100,
   ttl: 1000 * 60 * 5
@@ -82,37 +81,29 @@ export const hasAuthentication = () => {
  * @returns A promise that resolves to the verified and frozen JWT payload.
  * @throws {@link Problem} 401 if the token is malformed, invalid, expired, or has an invalid payload.
  */
-export async function getVerifiedPayload(token: string, req: Request, res: Response): Promise<JwtPayload> {
+export async function getVerifiedPayload(token: string, req: Request, res: Response): Promise<TokenPayload> {
   if (jwtPayloadCache.has(token)) return jwtPayloadCache.get(token)!;
 
   const audience = process.env.SERVER_OIDC_AUDIENCE!;
-  const decoded = jwt.decode(token, { complete: true });
+  const jwks = await getJwks();
 
-  if (!decoded || typeof decoded === 'string' || !decoded.header.kid) {
-    setAuthHeader(res, { realm: audience, error: 'invalid_token' });
-    throw new Problem(401, { detail: 'Malformed authentication token' });
-  }
-
-  const jwksClient = await getJwksClient();
-
-  let payload: string | jwt.JwtPayload;
+  let payload: TokenPayload;
 
   try {
-    const kid = await jwksClient.getSigningKey(decoded.header.kid);
-
-    payload = jwt.verify(token, kid.getPublicKey(), {
+    ({ payload } = await jwtVerify<TokenPayload>(token, jwks, {
       algorithms: ['RS256'],
       audience: audience,
       issuer: process.env.SERVER_OIDC_AUTHORITY
-    });
-  } catch {
-    setAuthHeader(res, { realm: audience, error: 'invalid_token' });
-    throw new Problem(401, { detail: 'Invalid or expired authentication token', instance: req.originalUrl });
-  }
+    }));
+  } catch (error) {
+    // jose throws these when the token can't be parsed, before it checks any key or claim.
+    const isMalformed = error instanceof errors.JWSInvalid || error instanceof errors.JWTInvalid;
 
-  if (typeof payload === 'string') {
     setAuthHeader(res, { realm: audience, error: 'invalid_token' });
-    throw new Problem(401, { detail: 'Authentication token payload is not a valid JSON object' });
+    throw new Problem(401, {
+      detail: isMalformed ? 'Malformed authentication token' : 'Invalid or expired authentication token',
+      instance: req.originalUrl
+    });
   }
 
   const frozenPayload = Object.freeze(payload);
@@ -130,7 +121,7 @@ export async function getVerifiedPayload(token: string, req: Request, res: Respo
  * @param payload - The verified token payload.
  * @returns A promise that resolves to the logged in user.
  */
-export function getLoggedInUser(token: string, payload: JwtPayload): Promise<User> {
+export function getLoggedInUser(token: string, payload: TokenPayload): Promise<User> {
   const cached = userCache.get(token);
   if (cached) return cached;
 
@@ -150,6 +141,6 @@ export function getLoggedInUser(token: string, payload: JwtPayload): Promise<Use
  * @param payload - The verified token payload.
  * @returns The cache TTL in milliseconds, or 0 if the token must not be cached.
  */
-function getCacheTtl(payload: JwtPayload): number {
+function getCacheTtl(payload: TokenPayload): number {
   return payload.exp ? (payload.exp - Math.floor(Date.now() / 1000)) * 1000 - 5000 : 0;
 }

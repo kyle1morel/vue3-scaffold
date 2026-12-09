@@ -21,19 +21,18 @@ const HEADER = [
   '/* eslint-disable @typescript-eslint/consistent-indexed-object-style */'
 ].join('\n');
 
-// Route files read config and create a JWKS client at import time, neither of which spec generation needs.
+// Route files read config at import time, which spec generation doesn't need.
 const STUBS: Record<string, string> = {
   config: [
     'const config = { has: () => false, get: () => undefined };',
     'export default config;',
     'export const { has, get } = config;'
-  ].join('\n'),
-  'jwks-rsa': 'export default () => ({ getSigningKey: () => undefined });'
+  ].join('\n')
 };
 
 /**
  * Builds the OpenAPI spec from the route registry.
- * config and jwks-rsa resolve to inline stubs, the same way tests/unit/schemas/openapi.test.ts mocks them.
+ * config resolves to an inline stub.
  * @returns The OpenAPI spec.
  */
 async function buildSpec(): Promise<OpenAPIObject> {
