@@ -7,10 +7,14 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { dirname, join, isAbsolute, parse, resolve } from 'node:path';
 
 /**
- * Conventional Branch Naming Convention.
- * @see https://conventional-branch.github.io
+ * Conventional Branch 1.1.0, but with only `main` as trunk, an extra `infra` type and no AI agent types.
+ * @see https://conventionalbranch.org/
  */
-const conventionalBranchRegex = /^(main|((bugfix|chore|feature|hotfix|infra|release)\/[a-z0-9]+([.-][a-z0-9]+)*))$/;
+const trunkBranches = ['main'];
+const types = ['feature', 'feat', 'bugfix', 'fix', 'hotfix', 'release', 'chore', 'infra'];
+// Hyphens separate words and dots only join alphanumerics, so separators never lead, trail, double up or meet.
+const description = String.raw`[a-z0-9]+(?:\.[a-z0-9]+)*(?:-[a-z0-9]+(?:\.[a-z0-9]+)*)*`;
+const conventionalBranchRegex = new RegExp(`^(?:${trunkBranches.join('|')}|(?:${types.join('|')})/${description})$`);
 
 /**
  * Finds the actual git directory. Handles standard .git folders and worktree .git files.
@@ -78,7 +82,7 @@ function main() {
 Error: Invalid branch name '${branch}'.
 
 This project enforces Conventional Branches.
-See: https://conventional-branch.github.io
+See: https://conventionalbranch.org/
 Example: feature/login-page or bugfix/ticket-123
 
 Rename your current branch with:
