@@ -1,7 +1,7 @@
 import { api } from './apiClient';
 import { createRouteBuilder } from './routeBuilder';
 
-import type { QueryParams, RequestBody, Submission, SubmissionPage } from '@/types';
+import type { QueryParams, RequestBody, ResponseBody } from '@/types';
 
 /**
  * Base route builder and endpoint definitions for this resource.
@@ -20,8 +20,8 @@ const submissionRoutes = {
  * @param req - The submitted form values.
  * @returns A promise resolving to the saved submission.
  */
-export function createSubmission(req: RequestBody<'createSubmission'>): Promise<Submission> {
-  return api.post<Submission>(submissionRoutes.root(), req);
+export function createSubmission(req: RequestBody<'createSubmission'>): Promise<ResponseBody<'createSubmission'>> {
+  return api.post(submissionRoutes.root(), req);
 }
 
 /**
@@ -29,8 +29,8 @@ export function createSubmission(req: RequestBody<'createSubmission'>): Promise<
  * @param submissionId - The submission id.
  * @returns A promise resolving once the submission is deleted.
  */
-export function deleteSubmission(submissionId: string): Promise<void> {
-  return api.delete<void>(submissionRoutes.byId(submissionId));
+export function deleteSubmission(submissionId: string): Promise<ResponseBody<'deleteSubmission'>> {
+  return api.delete(submissionRoutes.byId(submissionId));
 }
 
 /**
@@ -38,8 +38,8 @@ export function deleteSubmission(submissionId: string): Promise<void> {
  * @param submissionId - The submission id.
  * @returns A promise resolving to the submission.
  */
-export function getSubmission(submissionId: string): Promise<Submission> {
-  return api.get<Submission>(submissionRoutes.byId(submissionId));
+export function getSubmission(submissionId: string): Promise<ResponseBody<'getSubmission'>> {
+  return api.get(submissionRoutes.byId(submissionId));
 }
 
 /**
@@ -48,6 +48,9 @@ export function getSubmission(submissionId: string): Promise<Submission> {
  * @param signal - Aborts the request when signalled.
  * @returns A promise resolving to the page of submissions and the total number of submissions.
  */
-export function listSubmissions(params: QueryParams<'listSubmissions'>, signal?: AbortSignal): Promise<SubmissionPage> {
-  return api.get<SubmissionPage>(submissionRoutes.root(), { params, signal });
+export function listSubmissions(
+  params: QueryParams<'listSubmissions'>,
+  signal?: AbortSignal
+): Promise<ResponseBody<'listSubmissions'>> {
+  return api.get(submissionRoutes.root(), { params, signal });
 }

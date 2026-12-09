@@ -1,8 +1,8 @@
 import { flushPromises } from '@vue/test-utils';
-import { AxiosError } from 'axios';
 
 import BcdsDatePicker from '@/components/bcds/DatePicker.vue';
 import BcdsSelect from '@/components/bcds/Select.vue';
+import { ApiError } from '@/services/apiError';
 import { createSubmission, getSubmission } from '@/services/submission';
 import { RouteName } from '@/utils/enums';
 import { showError } from '@/utils/utils';
@@ -58,8 +58,8 @@ const testSubmission: Submission = {
   deletedBy: null
 };
 
-function testAxiosError(status: number) {
-  return new AxiosError('Request failed', undefined, undefined, undefined, { status } as never);
+function testApiError(status: number) {
+  return new ApiError('Request failed', { status });
 }
 
 // Fills the required fields plus a start date, through each component's own input; the topics come before the terms.
@@ -264,7 +264,7 @@ describe('DemoFormView', () => {
     });
 
     it('shows the not found message instead of the form when the submission is missing or deleted', async () => {
-      vi.mocked(getSubmission).mockRejectedValue(testAxiosError(404));
+      vi.mocked(getSubmission).mockRejectedValue(testApiError(404));
 
       const { wrapper } = await mountReadOnlyDemoFormView();
 
@@ -273,7 +273,7 @@ describe('DemoFormView', () => {
     });
 
     it('shows the load error for any other failure', async () => {
-      vi.mocked(getSubmission).mockRejectedValue(testAxiosError(500));
+      vi.mocked(getSubmission).mockRejectedValue(testApiError(500));
 
       const { wrapper } = await mountReadOnlyDemoFormView();
 

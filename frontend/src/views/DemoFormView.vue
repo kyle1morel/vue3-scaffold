@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { isAxiosError } from 'axios';
 import { format, parseISO } from 'date-fns';
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -30,7 +29,7 @@ import { useBreadcrumb } from '@/composables/useBreadcrumb';
 import { useFormNavigationGuard } from '@/composables/useFormNavigationGuard';
 import { useSchemaForm } from '@/composables/useSchemaForm';
 import { useToast } from '@/composables/useToast';
-import { createSubmission, getSubmission } from '@/services';
+import { createSubmission, getSubmission, isApiError } from '@/services';
 import { RouteName } from '@/utils/enums';
 import { formatDateLong } from '@/utils/formatters';
 import { focusFirstError, rethrowAs } from '@/utils/utils';
@@ -152,9 +151,7 @@ async function loadSubmission(id: string) {
   } catch (e) {
     if (id !== submissionId) return;
     loadError.value =
-      isAxiosError(e) && e.response?.status === 404
-        ? t('views.demoForm.errors.notFound')
-        : t('views.demoForm.errors.load');
+      isApiError(e) && e.status === 404 ? t('views.demoForm.errors.notFound') : t('views.demoForm.errors.load');
     return;
   }
 

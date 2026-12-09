@@ -55,7 +55,7 @@ async function mountSubmissionsView() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(deleteSubmission).mockResolvedValue();
+  vi.mocked(deleteSubmission).mockResolvedValue(undefined);
   confirmRequest.value = undefined;
 });
 

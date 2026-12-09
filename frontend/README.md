@@ -74,8 +74,8 @@ Known gaps:
 
 Request and response types come from the backend's OpenAPI document. After changing a backend route or schema, run
 `npm run docs:types` in `app/` to regenerate `src/types/api/generated.ts`. Type payloads with the helpers in
-`src/types/api/openapi.ts`, such as `RequestBody<'createSubmission'>` and `QueryParams<'listSubmissions'>`, instead of
-writing request types by hand.
+`src/types/api/openapi.ts`, such as `RequestBody<'createSubmission'>`, `QueryParams<'listSubmissions'>` and
+`ResponseBody<'getSubmission'>`, instead of writing request and response types by hand.
 
 ## Error Handling
 
@@ -85,6 +85,10 @@ writing request types by hand.
 - To give the user a specific message, rethrow the failure as a `UserError`:
   `await deleteSubmission(id).catch(rethrowAs(t('views.submissions.errors.delete')))`.
 - Anything else shows a generic "Something went wrong" message.
+- A failed API request rejects with an `ApiError` from `@/services`, carrying the response `status` and the API's
+  `problem` details. Check for one with `isApiError(e)` rather than `isAxiosError`.
+- A 401 renews the session once and retries the request. If the session can't be renewed, the user is sent to log in
+  and returned to the page afterwards.
 - `await` or `return` promises from hooks and handlers, so Vue sees their failures.
 - Only catch an error to recover from it, such as showing a message on the page instead of a toast.
 
