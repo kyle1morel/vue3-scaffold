@@ -73,9 +73,19 @@ Known gaps:
 ## API Types
 
 Request and response types come from the backend's OpenAPI document. After changing a backend route or schema, run
-`npm run docs:types` in `app/` to regenerate `src/types/api/generated.ts`. Type payloads with the helpers in
-`src/types/api/openapi.ts`, such as `RequestBody<'createSubmission'>`, `QueryParams<'listSubmissions'>` and
-`ResponseBody<'getSubmission'>`, instead of writing request and response types by hand.
+`npm run docs:types` in `app/` to regenerate `src/types/api/generated.ts`.
+
+Call the API through `api` in `src/services/apiClient.ts` with the path as the spec writes it. The operation at that
+path and method types the path parameters, query and body the call takes and the response it resolves to, so a path,
+method or payload the spec doesn't declare won't compile:
+
+```ts
+api.get('/submission/{submissionId}', { path: { submissionId } }); // Promise<Submission>
+```
+
+To type a payload elsewhere, such as a service's parameter, use the helpers in `src/types/api/openapi.ts`, such as
+`RequestBody<'createSubmission'>`, `QueryParams<'listSubmissions'>` and `ResponseBody<'getSubmission'>`, instead of
+writing the type by hand.
 
 ## Error Handling
 
