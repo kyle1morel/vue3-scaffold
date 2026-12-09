@@ -98,6 +98,34 @@ describe('UnitOfWork', () => {
     });
   });
 
+  describe('read', () => {
+    it('runs the callback without a transaction and returns its result', async () => {
+      const result = await unitOfWork.read(async (repos) => {
+        expect(repos.user).toBeDefined();
+        return 'read-success';
+      });
+
+      expect(result).toBe('read-success');
+      expect(prisma.$transaction).toHaveBeenCalledTimes(0);
+    });
+
+    it('binds repositories to the base client', async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+
+      await unitOfWork.read(async ({ user }) => await user.findUnique({ where: { id: 'user-id' } }));
+
+      expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 'user-id' } });
+      expect(prismaTxMock.user.findUnique).toHaveBeenCalledTimes(0);
+    });
+
+    it('propagates errors from the callback', async () => {
+      const error = new Error('read failed');
+
+      await expect(unitOfWork.read(async () => Promise.reject(error))).rejects.toThrow(error);
+    });
+  });
+
   describe('executeRaw', () => {
     it('invokes the callback with the raw transaction client and principal', async () => {
       const callback = vi.fn(async () => 'raw-success');

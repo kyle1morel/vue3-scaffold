@@ -2,6 +2,7 @@ import { mockReset } from 'vitest-mock-extended';
 
 import { TEST_SUBMISSION_1 } from '#tests/unit/data/index';
 import { mockRepos } from '#tests/__mocks__/unitOfWorkMock';
+import { unitOfWork } from '#src/db/unitOfWork';
 import {
   createSubmissionService,
   deleteSubmissionService,
@@ -81,9 +82,30 @@ describe('submission service', () => {
 
       await expect(getSubmissionService('missing-id')).rejects.toThrow(error);
     });
+
+    it('reads without a transaction', async () => {
+      mockRepos.submission.findUniqueOrThrow.mockResolvedValue(TEST_SUBMISSION_1 as never);
+
+      await getSubmissionService(TEST_SUBMISSION_1.id);
+
+      expect(unitOfWork.read).toHaveBeenCalledTimes(1);
+      expect(unitOfWork.read).toHaveBeenCalledWith(expect.any(Function));
+      expect(unitOfWork.execute).toHaveBeenCalledTimes(0);
+    });
   });
 
   describe('listSubmissionsService', () => {
+    it('reads without a transaction', async () => {
+      mockRepos.submission.findMany.mockResolvedValue([] as never);
+      mockRepos.submission.count.mockResolvedValue(0 as never);
+
+      await listSubmissionsService({ page: 1, pageSize: 10 });
+
+      expect(unitOfWork.read).toHaveBeenCalledTimes(1);
+      expect(unitOfWork.read).toHaveBeenCalledWith(expect.any(Function));
+      expect(unitOfWork.execute).toHaveBeenCalledTimes(0);
+    });
+
     it('returns the requested page newest first with the total', async () => {
       mockRepos.submission.findMany.mockResolvedValue([TEST_SUBMISSION_1] as never);
       mockRepos.submission.count.mockResolvedValue(21 as never);

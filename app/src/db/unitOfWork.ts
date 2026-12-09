@@ -6,6 +6,7 @@ import { requestContext } from '#src/types/context';
 import { SYSTEM_ID } from '#src/utils/constants';
 
 import type { PrismaClientType, PrismaTransactionClient } from '#src/db/database';
+import type { ReadableRepository, WritableRepository } from '#src/repositories/index';
 
 /**
  * Collection of repositories available within a unit-of-work scope.
@@ -19,12 +20,19 @@ export interface Repositories {
   user: UserRepository;
 }
 
+type WriteMethod = Exclude<keyof WritableRepository<unknown>, keyof ReadableRepository<unknown>>;
+
 /**
- * Provides lazily instantiated repository instances for a transaction scope.
+ * The repositories with their write methods removed, as supplied by `read`.
+ */
+export type ReadOnlyRepositories = { [K in keyof Repositories]: Omit<Repositories[K], WriteMethod> };
+
+/**
+ * Provides lazily instantiated repository instances for a unit-of-work scope.
  *
  * Repository instances are created on first access and cached for the
- * lifetime of the provider. All repositories share the same transaction
- * client and principal context.
+ * lifetime of the provider. All repositories share the same client and
+ * principal context.
  */
 class RepositoryProvider implements Repositories {
   private readonly tx: PrismaTransactionClient;
@@ -32,6 +40,10 @@ class RepositoryProvider implements Repositories {
 
   private readonly repositories = new Map<string, object>();
 
+  /**
+   * @param tx - The transaction client, or the base client when there is no transaction.
+   * @param principal - The principal stamped on writes.
+   */
   constructor(tx: PrismaTransactionClient, principal: string) {
     this.tx = tx;
     this.principal = principal;
@@ -125,6 +137,24 @@ class UnitOfWork {
       },
       { isolationLevel, maxWait, timeout }
     );
+  }
+
+  /**
+   * Executes read-only work without a transaction.
+   *
+   * Each query takes a pooled connection only while it runs, so there is no
+   * BEGIN/COMMIT round trip and no connection held for the whole callback.
+   * Queries do not share a snapshot: use `execute` with a stricter isolation
+   * level when the reads must be consistent with each other.
+   * @typeParam T - Result type returned by the callback.
+   * @param fn - Read-only work to execute.
+   * @returns Result returned by the callback.
+   */
+  async read<T>(fn: (repos: ReadOnlyRepositories) => Promise<T>): Promise<T> {
+    // Reads never stamp the principal; it is resolved only because repositories take one.
+    const principal = requestContext.getStore()?.principal ?? SYSTEM_ID;
+
+    return fn(new RepositoryProvider(this.prisma, principal));
   }
 
   /**

@@ -41,7 +41,7 @@ export const deleteSubmissionService = async (id: string): Promise<void> => {
  * @throws {@link NotFoundProblem} When no undeleted submission has the id.
  */
 export const getSubmissionService = async (id: string): Promise<Submission> => {
-  return await unitOfWork.execute(async ({ submission }) => await submission.findUniqueOrThrow({ where: { id } }));
+  return await unitOfWork.read(async ({ submission }) => await submission.findUniqueOrThrow({ where: { id } }));
 };
 
 /**
@@ -69,7 +69,7 @@ export const listSubmissionsService = async ({
     ? { [sortField]: NULLABLE_SORT_FIELDS.has(sortField) ? { sort: sortOrder, nulls: 'last' } : sortOrder }
     : { createdAt: 'desc' };
 
-  return await unitOfWork.execute(async ({ submission }) => {
+  return await unitOfWork.read(async ({ submission }) => {
     const items = await submission.findMany({
       // id breaks ties, so a row can't appear on two pages.
       orderBy: [sort, { id: 'asc' }],
