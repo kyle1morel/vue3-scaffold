@@ -23,7 +23,8 @@ Read these before working in their area:
 
 - `app/src/db/generated/` is generated from the migrated database and committed. Never edit it by hand: change the
   database with a migration and `npm run migrate:latest`, which regenerates it and needs a running Postgres and
-  `app/.env`. Unit tests mock the database and need none.
+  `app/.env`. Unit tests need no Postgres: repository tests run on PGlite, an in-memory Postgres started by
+  `useTestDatabase()` in `app/tests/helpers/testDatabase.ts`, and other tests mock the repositories.
 - Never edit a migration once it is merged. Deployed databases record migrations by name, so add a new one instead.
 - Add dependencies at exact versions with `npm i -E`; plain `npm i` saves a `^` range.
 

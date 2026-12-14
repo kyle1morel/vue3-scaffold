@@ -1,338 +1,91 @@
-import { TEST_IDIR_USER_1 } from '#tests/unit/data/index';
-import { prismaTxMock } from '#tests/__mocks__/prismaMock';
-import { UserRepository } from '#src/repositories/user';
+import { useTestDatabase } from '#tests/helpers/testDatabase';
+import { newUser } from '#tests/helpers/rows';
+import { IdentityProviderRepository, UserRepository } from '#src/repositories/index';
 import { SYSTEM_ID } from '#src/utils/constants';
 
-// Construct the real repo - its constructor picks tx.user, so prismaTxMock.user
-// acts as the deep-mocked delegate. prismaMock setup resets it before each test.
-const makeRepo = () => new UserRepository(prismaTxMock, 'principal-id');
+const database = useTestDatabase();
+
+const users = () => new UserRepository(database.db, 'principal-id');
 
 describe('UserRepository', () => {
   describe('findById', () => {
-    it('queries user by id', async () => {
-      prismaTxMock.user.findUnique.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('finds the user with the id', async () => {
+      const created = await users().create(newUser());
 
-      const result = await makeRepo().findById('user-1');
-
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledWith({
-        where: {
-          id: 'user-1'
-        }
-      });
-      expect(result).toEqual(TEST_IDIR_USER_1);
+      expect(await users().findById(created.id)).toEqual(created);
     });
   });
 
   describe('findBySub', () => {
-    it('queries user by sub', async () => {
-      prismaTxMock.user.findUnique.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('finds the user with the sub', async () => {
+      const created = await users().create(newUser());
 
-      const result = await makeRepo().findBySub('sub-123');
-
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledWith({
-        where: {
-          sub: 'sub-123'
-        }
-      });
-      expect(result).toEqual(TEST_IDIR_USER_1);
+      expect(await users().findBySub(created.sub)).toEqual(created);
     });
   });
 
   describe('search', () => {
-    it('builds where clause with all search parameter filters', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
-
-      const params = {
-        id: ['user-1', 'user-2'],
-        idp: ['AZUREIDIR', 'IDIR'],
-        sub: 'cd90c6bf44074872',
-        email: 'john',
-        firstName: 'John',
-        fullName: 'Doe',
-        lastName: 'Doe',
-        active: true
-      };
-
-      await makeRepo().search(params);
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({
-        where: {
-          AND: [
-            { id: { in: ['user-1', 'user-2'] } },
-            { idp: { in: ['AZUREIDIR', 'IDIR'], mode: 'insensitive' } },
-            { sub: { contains: 'cd90c6bf44074872', mode: 'insensitive' } },
-            { email: { contains: 'john', mode: 'insensitive' } },
-            { firstName: { contains: 'John', mode: 'insensitive' } },
-            { fullName: { contains: 'Doe', mode: 'insensitive' } },
-            { lastName: { contains: 'Doe', mode: 'insensitive' } },
-            { active: true }
-          ],
-          NOT: [
-            {
-              id: SYSTEM_ID
-            }
-          ]
-        }
-      });
+    beforeEach(async () => {
+      const identityProviders = new IdentityProviderRepository(database.db, 'principal-id');
+      await identityProviders.create({ idp: 'azureidir' });
+      await identityProviders.create({ idp: 'bceidbusiness' });
     });
 
-    it('excludes SYSTEM_ID from results via NOT clause', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
+    const ids = (rows: { id: string }[]) => rows.map((row) => row.id).sort();
 
-      const params = {
-        id: ['user-1'],
-        idp: [],
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: true
-      };
+    it('returns every user but the system user', async () => {
+      const john = await users().create(newUser());
 
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.NOT).toEqual([
-        {
-          id: SYSTEM_ID
-        }
-      ]);
+      expect(ids(await users().search({}))).toEqual([john.id]);
+      expect(await users().findById(SYSTEM_ID)).not.toBeNull();
     });
 
-    it('applies case-insensitive search for idp', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
+    it('matches any of the ids', async () => {
+      const a = await users().create(newUser());
+      const b = await users().create(newUser());
+      await users().create(newUser());
 
-      const params = {
-        id: [],
-        idp: ['azureidir'],
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: false
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        idp: { in: ['azureidir'], mode: 'insensitive' }
-      });
+      expect(ids(await users().search({ id: [a.id, b.id] }))).toEqual(ids([a, b]));
     });
 
-    it('applies case-insensitive search for sub field', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
+    it('matches nothing for an empty list of ids', async () => {
+      await users().create(newUser());
 
-      const params = {
-        id: [],
-        idp: [],
-        sub: 'CD90C6BF',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: false
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        sub: { contains: 'CD90C6BF', mode: 'insensitive' }
-      });
+      expect(await users().search({ id: [] })).toEqual([]);
     });
 
-    it('applies case-insensitive search for email field', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
+    it('matches any of the identity providers, ignoring case', async () => {
+      const idir = await users().create(newUser({ idp: 'azureidir' }));
+      const bceid = await users().create(newUser({ idp: 'bceidbusiness' }));
+      await users().create(newUser());
 
-      const params = {
-        id: [],
-        idp: [],
-        sub: '',
-        email: 'JOHN@EXAMPLE.COM',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: false
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        email: { contains: 'JOHN@EXAMPLE.COM', mode: 'insensitive' }
-      });
+      expect(ids(await users().search({ idp: ['AzureIDIR'] }))).toEqual([idir.id]);
+      expect(ids(await users().search({ idp: ['azureidir', 'BCEIDBUSINESS'] }))).toEqual(ids([idir, bceid]));
     });
 
-    it('applies case-insensitive search for firstName field', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
+    it.each(['sub', 'email', 'firstName', 'fullName', 'lastName'] as const)(
+      'matches a %s that contains the text, ignoring case',
+      async (field) => {
+        const match = await users().create(newUser({ [field]: 'Alice Smith' }));
+        await users().create(newUser({ [field]: 'Bob Jones' }));
 
-      const params = {
-        id: [],
-        idp: [],
-        sub: '',
-        email: '',
-        firstName: 'JOHN',
-        fullName: '',
-        lastName: '',
-        active: false
-      };
+        expect(ids(await users().search({ [field]: 'ICE s' }))).toEqual([match.id]);
+      }
+    );
 
-      await makeRepo().search(params);
+    it.each([true, false])('matches the active status %s', async (active) => {
+      const match = await users().create(newUser({ active }));
+      await users().create(newUser({ active: !active }));
 
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        firstName: { contains: 'JOHN', mode: 'insensitive' }
-      });
+      expect(ids(await users().search({ active }))).toEqual([match.id]);
     });
 
-    it('applies case-insensitive search for fullName field', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
+    it('matches every given parameter', async () => {
+      const match = await users().create(newUser({ idp: 'azureidir', lastName: 'Lee', active: true }));
+      await users().create(newUser({ idp: 'azureidir', lastName: 'Lee', active: false }));
+      await users().create(newUser({ idp: 'bceidbusiness', lastName: 'Lee', active: true }));
 
-      const params = {
-        id: [],
-        idp: [],
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: 'DOE',
-        lastName: '',
-        active: false
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        fullName: { contains: 'DOE', mode: 'insensitive' }
-      });
-    });
-
-    it('applies case-insensitive search for lastName field', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
-
-      const params = {
-        id: [],
-        idp: [],
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: 'DOE',
-        active: false
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        lastName: { contains: 'DOE', mode: 'insensitive' }
-      });
-    });
-
-    it('filters by active status when active is true', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
-
-      const params = {
-        id: [],
-        idp: [],
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: true
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        active: true
-      });
-    });
-
-    it('filters by active status when active is false', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([]);
-
-      const params = {
-        id: [],
-        idp: [],
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: false
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        active: false
-      });
-    });
-
-    it('handles multiple id values', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
-
-      const ids = ['user-1', 'user-2', 'user-3'];
-      const params = {
-        id: ids,
-        idp: [],
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: true
-      };
-
-      await makeRepo().search(params);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0] as any;
-      expect(callArgs.where.AND[0]).toEqual({
-        id: { in: ids }
-      });
-    });
-
-    it('handles multiple idp values', async () => {
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
-
-      const idps = ['AZUREIDIR', 'IDIR', 'BCEID'];
-      const params = {
-        id: [],
-        idp: idps,
-        sub: '',
-        email: '',
-        firstName: '',
-        fullName: '',
-        lastName: '',
-        active: false
-      };
-
-      await makeRepo().search(params);
-
-      const callArgs = prismaTxMock.user.findMany.mock.calls[0][0];
-      expect(callArgs?.where?.AND).toContainEqual({
-        idp: { in: idps, mode: 'insensitive' }
-      });
-    });
-  });
-
-  describe('delete', () => {
-    it('hard deletes, as users are not soft deleted', async () => {
-      await makeRepo().delete({ id: 'user-1' });
-
-      expect(prismaTxMock.user.delete).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.delete).toHaveBeenCalledWith({ where: { id: 'user-1' }, includeDeleted: true });
-      expect(prismaTxMock.user.update).not.toHaveBeenCalled();
+      expect(ids(await users().search({ idp: ['azureidir'], lastName: 'lee', active: true }))).toEqual([match.id]);
     });
   });
 });

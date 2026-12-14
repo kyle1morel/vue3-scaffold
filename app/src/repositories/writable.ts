@@ -1,10 +1,10 @@
 import { ReadableRepository, whereUnique } from './readable.ts';
-import { includeDeleted } from '#src/db/database';
+import { includeDeleted } from '#src/db/client';
 import { DuplicateKeyProblem, NotFoundProblem } from '#src/db/errors';
 import { isSoftDeleteTable } from '#src/db/softDelete';
 
 import type { Expression, ExpressionBuilder, Insertable, SqlBool, Updateable } from 'kysely';
-import type { Database, TableName } from '#src/db/database';
+import type { Database, TableName } from '#src/db/client';
 import type { DB } from '#src/db/generated/db';
 import type { Row, UniqueWhere } from './readable.ts';
 

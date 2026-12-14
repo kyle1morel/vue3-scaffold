@@ -19,7 +19,8 @@ describe('user service', () => {
 
       const result = await getUserService(TEST_IDIR_USER_1.id);
 
-      expect(mockRepos.user.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: TEST_IDIR_USER_1.id } });
+      expect(mockRepos.user.findUniqueOrThrow).toHaveBeenCalledTimes(1);
+      expect(mockRepos.user.findUniqueOrThrow).toHaveBeenCalledWith({ id: TEST_IDIR_USER_1.id });
       expect(result).toEqual(TEST_IDIR_USER_1);
     });
 

@@ -7,7 +7,7 @@ import { requestContext } from '#src/types/context';
 import { SYSTEM_ID } from '#src/utils/constants';
 
 import type { IsolationLevel } from 'kysely';
-import type { Database, TableName, TransactionClient } from '#src/db/database';
+import type { Database, TableName, TransactionClient } from '#src/db/client';
 import type { ReadableRepository, WritableRepository } from '#src/repositories/index';
 
 /**
@@ -108,7 +108,7 @@ interface TxOpts {
  * operations executed through the callback participate in the same atomic
  * transaction.
  */
-class UnitOfWork {
+export class UnitOfWork {
   private readonly db: Database;
 
   constructor(db: Database) {

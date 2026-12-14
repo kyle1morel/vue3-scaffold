@@ -76,10 +76,6 @@ jobs:
       - name: Install dependencies
         if: steps.cache-app.outputs.cache-hit != 'true'
         run: npm ci
-      - name: Generate Prisma Schema
-        # npm ci generates via postinstall, but a cache hit skips npm ci.
-        if: steps.cache-app.outputs.cache-hit == 'true'
-        run: npm run prisma:generate
       - name: Test
         run: npm run test
         env:

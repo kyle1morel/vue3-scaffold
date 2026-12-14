@@ -1,4 +1,4 @@
-import type { TableName } from './database.ts';
+import type { TableName } from './client.ts';
 
 // Every table has deleted_at and deleted_by, so audit columns type the same everywhere. Only the tables listed here
 // use them: the filterDeleted plugin hides their deleted rows, and WritableRepository soft deletes them.

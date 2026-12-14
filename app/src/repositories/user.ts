@@ -1,7 +1,7 @@
 import { WritableRepository } from './writable.ts';
 import { SYSTEM_ID } from '#src/utils/constants';
 
-import type { Database } from '#src/db/database';
+import type { Database } from '#src/db/client';
 import type { UserSearchParameters } from '#types';
 
 export class UserRepository extends WritableRepository<'user'> {

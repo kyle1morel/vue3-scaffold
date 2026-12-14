@@ -1,9 +1,9 @@
-import { includeDeleted } from '#src/db/database';
+import { includeDeleted } from '#src/db/client';
 import { mapDatabaseError, NotFoundProblem } from '#src/db/errors';
 import { getLogger } from '#src/utils/log';
 
 import type { Selectable, SelectQueryBuilder } from 'kysely';
-import type { Database, TableName } from '#src/db/database';
+import type { Database, TableName } from '#src/db/client';
 import type { DB, UniqueKeys } from '#src/db/generated/db';
 
 const log = getLogger(import.meta.filename);

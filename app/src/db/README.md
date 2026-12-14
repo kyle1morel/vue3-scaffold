@@ -11,7 +11,8 @@ db/                       - Database Root
 ├── seeds/                - Local development data, run with `npm run seed`
 └── utils/                - Utility functions, including transaction deadlines
     └── migrations/       - Helper functions for migrations
-database.ts               - Defines the Kysely client and database health checks
+client.ts                 - Builds a Kysely client with the app's plugins, without connecting
+database.ts               - The app's connection pool and client, and database health checks
 errors.ts                 - Database error helpers
 softDelete.ts             - The tables that are soft deleted
 unitOfWork.ts             - Repository provider for transactions and transaction-free reads

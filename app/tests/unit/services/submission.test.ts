@@ -1,6 +1,7 @@
 import { mockReset } from 'vitest-mock-extended';
 
 import { TEST_SUBMISSION_1 } from '#tests/unit/data/index';
+import { compileBuild } from '#tests/helpers/compile';
 import { mockRepos } from '#tests/__mocks__/unitOfWorkMock';
 import { unitOfWork } from '#src/db/unitOfWork';
 import {
@@ -10,7 +11,15 @@ import {
   listSubmissionsService
 } from '#src/services/submission';
 
+import type { Build, Row } from '#src/repositories/index';
 import type { CreateSubmissionRequest } from '#types';
+
+// The database stores the start date as a date, which the API returns as midnight UTC
+const STORED_SUBMISSION_1 = { ...TEST_SUBMISSION_1, startDate: '2026-01-15' } as Row<'submission'>;
+
+// Compiles the query a service passed to a submission repository read
+const compiled = (read: { mock: { calls: unknown[][] } }, call = 0) =>
+  compileBuild('submission', read.mock.calls[call]?.[0] as Build<'submission', unknown>);
 
 describe('submission service', () => {
   beforeEach(() => {
@@ -28,33 +37,37 @@ describe('submission service', () => {
     };
 
     it('creates the submission with a new id and returns it', async () => {
-      mockRepos.submission.create.mockResolvedValue(TEST_SUBMISSION_1 as never);
+      mockRepos.submission.create.mockResolvedValue(STORED_SUBMISSION_1);
 
       const result = await createSubmissionService(request);
 
+      expect(mockRepos.submission.create).toHaveBeenCalledTimes(1);
       expect(mockRepos.submission.create).toHaveBeenCalledWith({
         ...request,
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-        startDate: new Date('2026-01-15')
+        startDate: '2026-01-15'
       });
       expect(result).toEqual(TEST_SUBMISSION_1);
     });
 
-    it('saves a missing start date as null', async () => {
-      mockRepos.submission.create.mockResolvedValue(TEST_SUBMISSION_1 as never);
+    it('saves a missing start date as null and returns it as null', async () => {
+      mockRepos.submission.create.mockResolvedValue({ ...STORED_SUBMISSION_1, startDate: null });
 
-      await createSubmissionService({ ...request, startDate: undefined });
+      const result = await createSubmissionService({ ...request, startDate: undefined });
 
+      expect(mockRepos.submission.create).toHaveBeenCalledTimes(1);
       expect(mockRepos.submission.create).toHaveBeenCalledWith(expect.objectContaining({ startDate: null }));
+      expect(result.startDate).toBeNull();
     });
   });
 
   describe('deleteSubmissionService', () => {
     it('deletes the submission with the id', async () => {
-      mockRepos.submission.delete.mockResolvedValue(TEST_SUBMISSION_1 as never);
+      mockRepos.submission.delete.mockResolvedValue(STORED_SUBMISSION_1);
 
       await deleteSubmissionService(TEST_SUBMISSION_1.id);
 
+      expect(mockRepos.submission.delete).toHaveBeenCalledTimes(1);
       expect(mockRepos.submission.delete).toHaveBeenCalledWith({ id: TEST_SUBMISSION_1.id });
     });
 
@@ -68,11 +81,12 @@ describe('submission service', () => {
 
   describe('getSubmissionService', () => {
     it('returns the submission with the id', async () => {
-      mockRepos.submission.findUniqueOrThrow.mockResolvedValue(TEST_SUBMISSION_1 as never);
+      mockRepos.submission.findUniqueOrThrow.mockResolvedValue(STORED_SUBMISSION_1);
 
       const result = await getSubmissionService(TEST_SUBMISSION_1.id);
 
-      expect(mockRepos.submission.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: TEST_SUBMISSION_1.id } });
+      expect(mockRepos.submission.findUniqueOrThrow).toHaveBeenCalledTimes(1);
+      expect(mockRepos.submission.findUniqueOrThrow).toHaveBeenCalledWith({ id: TEST_SUBMISSION_1.id });
       expect(result).toEqual(TEST_SUBMISSION_1);
     });
 
@@ -84,7 +98,7 @@ describe('submission service', () => {
     });
 
     it('reads without a transaction', async () => {
-      mockRepos.submission.findUniqueOrThrow.mockResolvedValue(TEST_SUBMISSION_1 as never);
+      mockRepos.submission.findUniqueOrThrow.mockResolvedValue(STORED_SUBMISSION_1);
 
       await getSubmissionService(TEST_SUBMISSION_1.id);
 
@@ -96,8 +110,8 @@ describe('submission service', () => {
 
   describe('listSubmissionsService', () => {
     it('reads without a transaction', async () => {
-      mockRepos.submission.findMany.mockResolvedValue([] as never);
-      mockRepos.submission.count.mockResolvedValue(0 as never);
+      mockRepos.submission.findMany.mockResolvedValue([]);
+      mockRepos.submission.count.mockResolvedValue(0);
 
       await listSubmissionsService({ page: 1, pageSize: 10 });
 
@@ -107,49 +121,54 @@ describe('submission service', () => {
     });
 
     it('returns the requested page newest first with the total', async () => {
-      mockRepos.submission.findMany.mockResolvedValue([TEST_SUBMISSION_1] as never);
-      mockRepos.submission.count.mockResolvedValue(21 as never);
+      mockRepos.submission.findMany.mockResolvedValue([STORED_SUBMISSION_1]);
+      mockRepos.submission.count.mockResolvedValue(21);
 
       const result = await listSubmissionsService({ page: 3, pageSize: 10 });
 
-      expect(mockRepos.submission.findMany).toHaveBeenCalledWith({
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        skip: 20,
-        take: 10
+      expect(mockRepos.submission.findMany).toHaveBeenCalledTimes(1);
+      expect(compiled(mockRepos.submission.findMany)).toEqual({
+        sql:
+          'select * from "app"."submission" where "app"."submission"."deleted_at" is null ' +
+          'order by "created_at" desc, "id" limit $1 offset $2',
+        parameters: [10, 20]
       });
+      expect(mockRepos.submission.count).toHaveBeenCalledTimes(1);
+      expect(compiled(mockRepos.submission.count).sql).toBe(
+        'select * from "app"."submission" where "app"."submission"."deleted_at" is null'
+      );
       expect(result).toEqual({ items: [TEST_SUBMISSION_1], total: 21 });
     });
 
     it('sorts by the requested field, ascending unless told otherwise', async () => {
-      mockRepos.submission.findMany.mockResolvedValue([] as never);
+      mockRepos.submission.findMany.mockResolvedValue([]);
 
       await listSubmissionsService({ page: 1, pageSize: 10, sortField: 'firstName' });
 
-      expect(mockRepos.submission.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ orderBy: [{ firstName: 'asc' }, { id: 'asc' }] })
-      );
+      expect(compiled(mockRepos.submission.findMany).sql).toContain('order by "first_name" asc, "id" limit');
     });
 
     it('counts and returns only submissions whose first name, email or city contains the search', async () => {
-      mockRepos.submission.findMany.mockResolvedValue([] as never);
-      mockRepos.submission.count.mockResolvedValue(0 as never);
+      mockRepos.submission.findMany.mockResolvedValue([]);
+      mockRepos.submission.count.mockResolvedValue(0);
 
       await listSubmissionsService({ page: 1, pageSize: 10, search: 'vic' });
 
-      const contains = { contains: 'vic', mode: 'insensitive' };
-      const where = { OR: [{ firstName: contains }, { email: contains }, { city: contains }] };
-      expect(mockRepos.submission.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
-      expect(mockRepos.submission.count).toHaveBeenCalledWith({ where });
+      const where = 'where (("first_name" ilike $1 or "email" ilike $2 or "city" ilike $3))';
+      expect(compiled(mockRepos.submission.findMany).sql).toContain(where);
+      expect(compiled(mockRepos.submission.findMany).parameters.slice(0, 3)).toEqual(['%vic%', '%vic%', '%vic%']);
+      expect(compiled(mockRepos.submission.count)).toEqual({
+        sql: `select * from "app"."submission" ${where} and "app"."submission"."deleted_at" is null`,
+        parameters: ['%vic%', '%vic%', '%vic%']
+      });
     });
 
     it('puts empty values last when sorting by a field that can be empty', async () => {
-      mockRepos.submission.findMany.mockResolvedValue([] as never);
+      mockRepos.submission.findMany.mockResolvedValue([]);
 
       await listSubmissionsService({ page: 1, pageSize: 10, sortField: 'city', sortOrder: 'desc' });
 
-      expect(mockRepos.submission.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ orderBy: [{ city: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }] })
-      );
+      expect(compiled(mockRepos.submission.findMany).sql).toContain('order by "city" desc nulls last, "id" limit');
     });
   });
 });

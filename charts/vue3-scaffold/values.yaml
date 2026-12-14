@@ -100,10 +100,8 @@ route:
   wildcardPolicy: None
 
 resources:
-  # The Prisma query compiler runs as a WASM module loaded into the Node
-  # heap, so Node sizes its default heap off this memory limit — keep the
-  # limit generous enough to cover that plus real query load, or the
-  # process heap-OOMs.
+  # Node sizes its default heap off this memory limit, so keep the limit
+  # generous enough to cover real query load, or the process heap-OOMs.
   limits:
     # -- Limit Peak CPU (in millicores ex. 1000m)
     cpu: 500m

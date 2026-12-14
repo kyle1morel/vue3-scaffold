@@ -26,6 +26,6 @@ export default defineConfig({
     },
     globals: true,
     reporters: ['verbose'],
-    setupFiles: ['./tests/__mocks__/prismaMock.ts']
+    setupFiles: ['./tests/__mocks__/databaseMock.ts']
   }
 });

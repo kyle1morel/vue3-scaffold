@@ -1,28 +1,30 @@
-import { Prisma } from '#prismaClient';
-import { isSoftDeleteModel, softDeleteModels } from '#src/db/softDelete';
+import * as schemas from '#dbZod';
+import { isSoftDeleteTable, softDeleteTables } from '#src/db/softDelete';
 
-// Listing a model changes how its rows are deleted and read, so a change to the list must change this test too.
-const SOFT_DELETED_MODELS: Prisma.ModelName[] = [Prisma.ModelName.submission];
+import type { TableName } from '#src/db/client';
 
-// Naming convention: `{Model[0].toUpperCase()}{model.slice(1)}ScalarFieldEnum` (Prisma's generated export name).
-const scalarFieldEnums = Prisma as unknown as Record<string, Record<string, string> | undefined>;
+// Listing a table changes how its rows are deleted and read, so a change to the list must change this test too.
+const SOFT_DELETED_TABLES: TableName[] = ['submission'];
+
+// The generated Zod schemas have one entry per table, named `{table}ModelSchema`
+const columns = Object.fromEntries(
+  Object.entries(schemas).map(([name, schema]) => [name.replace(/ModelSchema$/, ''), Object.keys(schema.shape)])
+);
 
 describe('softDelete', () => {
-  it('lists exactly the soft deleted models', () => {
-    expect(softDeleteModels).toEqual(new Set(SOFT_DELETED_MODELS));
+  it('lists exactly the soft deleted tables', () => {
+    expect(softDeleteTables).toEqual(new Set(SOFT_DELETED_TABLES));
   });
 
-  it.each(Object.values(Prisma.ModelName))('says whether %s is soft deleted', (modelName) => {
-    expect(isSoftDeleteModel(modelName)).toBe(SOFT_DELETED_MODELS.includes(modelName));
+  it.each(Object.keys(columns))('says whether %s is soft deleted', (table) => {
+    expect(isSoftDeleteTable(table)).toBe(SOFT_DELETED_TABLES.includes(table as TableName));
   });
 
-  it('does not soft delete a name that is not a model', () => {
-    expect(isSoftDeleteModel('not_a_model')).toBe(false);
+  it('does not soft delete a name that is not a table', () => {
+    expect(isSoftDeleteTable('notATable')).toBe(false);
   });
 
-  it.each(SOFT_DELETED_MODELS)('soft deletes %s, which has the deletedAt column', (modelName) => {
-    const fieldEnum = scalarFieldEnums[`${modelName[0].toUpperCase()}${modelName.slice(1)}ScalarFieldEnum`];
-
-    expect(fieldEnum).toHaveProperty('deletedAt');
+  it.each(SOFT_DELETED_TABLES)('soft deletes %s, which has the soft delete columns', (table) => {
+    expect(columns[table]).toEqual(expect.arrayContaining(['deletedAt', 'deletedBy']));
   });
 });
