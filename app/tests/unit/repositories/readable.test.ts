@@ -3,6 +3,8 @@ import { newSubmission, newUser } from '#tests/helpers/rows';
 import { DatabaseProblem, NotFoundProblem } from '#src/db/errors';
 import { SubmissionRepository, UserRepository, whereUnique } from '#src/repositories/index';
 
+import type { Build, Row, UniqueWhere } from '#src/repositories/index';
+
 const { mockLog } = vi.hoisted(() => ({ mockLog: { error: vi.fn() } }));
 
 vi.mock('#src/utils/log', () => ({
@@ -78,6 +80,22 @@ describe('ReadableRepository', () => {
       const result = await submissions().count((query) => query.clearSelect().select('city').orderBy('city'));
 
       expect(result).toBe(1);
+    });
+
+    it.each<[string, Build<'submission', unknown>, number]>([
+      ['a limit', (query) => query.limit(2), 2],
+      ['an offset', (query) => query.offset(2), 4],
+      ['a limit and an offset past the last row', (query) => query.limit(10).offset(20), 0],
+      ['distinct values', (query) => query.clearSelect().select('city').distinct(), 2],
+      ['groups', (query) => query.clearSelect().select('city').groupBy('city'), 2],
+      ['no groups', (query) => query.clearSelect().select('city').where('city', '=', 'x').groupBy('city'), 0]
+    ])('counts the rows the query returns with %s', async (_, build, expected) => {
+      for (const city of ['Victoria', 'Victoria', 'Victoria', 'Victoria', 'Victoria', 'Nanaimo']) {
+        await submissions().create(newSubmission({ city }));
+      }
+
+      expect(await submissions().count(build)).toBe(expected);
+      expect(await submissions().findMany(build)).toHaveLength(expected);
     });
 
     it('leaves out soft deleted rows unless asked for them', async () => {
@@ -174,6 +192,20 @@ describe('ReadableRepository', () => {
       expect(mockLog.error).toHaveBeenCalledTimes(1);
       expect(mockLog.error).toHaveBeenCalledWith(expect.objectContaining({ code: '22P02' }));
     });
+  });
+});
+
+describe('UniqueWhere', () => {
+  it('accepts the columns of one key', () => {
+    expectTypeOf<{ id: string }>().toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<{ sub: string }>().toExtend<UniqueWhere<'user'>>();
+  });
+
+  it('refuses the columns of two keys, any other column and whole rows', () => {
+    expectTypeOf<{ id: string; sub: string }>().not.toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<{ sub: string; email: string }>().not.toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<Row<'user'>>().not.toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<Row<'submission'>>().not.toExtend<UniqueWhere<'submission'>>();
   });
 });
 

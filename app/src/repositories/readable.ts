@@ -11,8 +11,16 @@ const log = getLogger(import.meta.filename);
 /** A table's row with every column. */
 export type Row<T extends TableName> = Selectable<DB[T]>;
 
-/** The columns of a table's primary key, or of one of its unique constraints. */
-export type UniqueWhere<T extends TableName> = UniqueKeys[T];
+// Distributes over the keys, allowing the columns of one and no others
+type OnlyKey<T extends TableName, K> = K extends unknown
+  ? K & Partial<Record<Exclude<keyof Row<T>, keyof K>, never>>
+  : never;
+
+/**
+ * The columns of a table's primary key, or of one of its unique constraints. Without other columns, even from a
+ * variable, as Postgres refuses an ON CONFLICT whose columns aren't exactly those of one constraint.
+ */
+export type UniqueWhere<T extends TableName> = OnlyKey<T, UniqueKeys[T]>;
 
 /** A query for every column of a table, to narrow with `where`, `orderBy`, `limit` and so on. */
 export type RowQuery<T extends TableName> = SelectQueryBuilder<DB, T, Row<T>>;
@@ -29,8 +37,8 @@ export interface ReadOptions {
  * base repositories call this view and type their own arguments and results instead.
  */
 export interface UntypedQuery {
+  as(alias: string): unknown;
   clearOrderBy(): UntypedQuery;
-  clearSelect(): UntypedQuery;
   execute(): Promise<unknown[]>;
   executeTakeFirst(): Promise<unknown>;
   limit(limit: number): UntypedQuery;
@@ -70,10 +78,14 @@ export abstract class ReadableRepository<T extends TableName> {
   // Query Helpers
   //-------------------------
 
-  private rows(options?: ReadOptions): UntypedQuery {
+  private select(from: unknown, options?: ReadOptions): UntypedQuery {
     // The filterDeleted plugin hides soft deleted rows, so seeing them takes a client without it.
     const db = options?.includeDeleted === true ? includeDeleted(this.db) : this.db;
-    return (db.selectFrom(this.table) as unknown as UntypedQuery).selectAll();
+    return db.selectFrom(from as TableName) as unknown as UntypedQuery;
+  }
+
+  private rows(options?: ReadOptions): UntypedQuery {
+    return this.select(this.table, options).selectAll();
   }
 
   private build<O>(build: Build<T, O> | undefined, options?: ReadOptions): UntypedQuery {
@@ -102,11 +114,17 @@ export abstract class ReadableRepository<T extends TableName> {
   // Reads
   //-------------------------
 
+  /**
+   * Counts the rows that a query returns, after any limit, offset, grouping or distinct.
+   * @typeParam O - The type of the rows the query returns.
+   * @param build - Narrows the query.
+   * @param options - Whether to count soft deleted rows too.
+   * @returns The number of rows.
+   */
   public async count<O>(build?: Build<T, O>, options?: ReadOptions): Promise<number> {
     const result = await this.execute(() =>
-      this.build(build, options)
-        .clearSelect()
-        .clearOrderBy()
+      // Counts a subquery, as a limit or grouping beside count(*) would apply to the count instead of the rows
+      this.select(this.build(build, options).clearOrderBy().as('rows'), options)
         .select((eb) => eb.fn.countAll().as('total'))
         .executeTakeFirst()
     );
