@@ -1,185 +1,241 @@
-import { TEST_IDIR_USER_1 } from '#tests/unit/data/index';
-import { prismaTxMock } from '#tests/__mocks__/prismaMock';
-import { WritableRepository } from '#src/repositories/writable';
+import { sql } from 'kysely';
 
-import type { PrismaTransactionClient } from '#src/db/database';
+import { useTestDatabase } from '#tests/helpers/testDatabase';
+import { newSubmission, newUser } from '#tests/helpers/rows';
+import { DuplicateKeyProblem, ForeignKeyProblem, NotFoundProblem } from '#src/db/errors';
+import { IdentityProviderRepository, SubmissionRepository, UserRepository } from '#src/repositories/index';
+
+const { mockLog } = vi.hoisted(() => ({ mockLog: { error: vi.fn() } }));
+
+vi.mock('#src/utils/log', () => ({
+  getLogger: () => mockLog
+}));
 
 const PRINCIPAL = 'principal-id';
+const database = useTestDatabase();
 
-// Tiny concrete subclass exposing the protected constructor over a real (deep-mocked) delegate.
-class TestWritableRepository extends WritableRepository<PrismaTransactionClient['user']> {
-  constructor(softDeleteEnabled = false) {
-    super(prismaTxMock.user, PRINCIPAL, softDeleteEnabled);
-  }
-}
+const identityProviders = () => new IdentityProviderRepository(database.db, PRINCIPAL);
+const submissions = () => new SubmissionRepository(database.db, PRINCIPAL);
+const users = () => new UserRepository(database.db, PRINCIPAL);
 
-const CREATE_DATA = {
-  id: 'e1',
-  sub: 'testuser'
-};
+// Reads a submission as stored, soft deleted or not
+const storedSubmission = async (id: string) =>
+  (
+    await sql<{ deleted_at: Date | null; deleted_by: string | null }>`
+    SELECT deleted_at, deleted_by FROM app.submission WHERE id = ${id}`.execute(database.raw)
+  ).rows[0];
+
+const auditedActions = async () =>
+  (await sql<{ action: string }>`SELECT action FROM audit.logged_actions ORDER BY id`.execute(database.raw)).rows.map(
+    (row) => row.action
+  );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('WritableRepository', () => {
-  describe('execute error handling', () => {
-    it('catches and maps Prisma errors during execution', async () => {
-      const repo = new TestWritableRepository();
-      prismaTxMock.user.create.mockRejectedValueOnce(new Error('Prisma error'));
-
-      await expect(repo.create(CREATE_DATA)).rejects.toThrow();
-    });
-  });
-
   describe('create', () => {
-    it('stamps create audit fields and calls the delegate', async () => {
-      const repo = new TestWritableRepository();
-      prismaTxMock.user.create.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('inserts the row with the principal and returns it', async () => {
+      const data = newSubmission({ city: 'Victoria' });
 
-      const result = await repo.create(CREATE_DATA);
+      const result = await submissions().create(data);
 
-      expect(prismaTxMock.user.create).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.create).toHaveBeenCalledWith({
-        data: { ...CREATE_DATA, createdAt: expect.any(Date), createdBy: PRINCIPAL }
-      });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+      expect(result).toEqual(
+        expect.objectContaining({ ...data, createdBy: PRINCIPAL, createdAt: expect.any(Date), updatedAt: null })
+      );
+      expect(await submissions().findUnique({ id: data.id })).toEqual(result);
+    });
+
+    it('throws a duplicate key problem naming the fields, without logging it', async () => {
+      const { sub } = await users().create(newUser());
+
+      const result = users().create(newUser({ sub }));
+
+      await expect(result).rejects.toBeInstanceOf(DuplicateKeyProblem);
+      await expect(result).rejects.toMatchObject({ status: 409, fields: ['sub'] });
+      expect(mockLog.error).toHaveBeenCalledTimes(0);
+    });
+
+    it('throws a foreign key problem when a referenced row is missing', async () => {
+      const result = users().create(newUser({ idp: 'missing' }));
+
+      await expect(result).rejects.toBeInstanceOf(ForeignKeyProblem);
+      await expect(result).rejects.toMatchObject({ status: 409, field: 'idp' });
     });
   });
 
   describe('createIfNotExists', () => {
-    it('stamps create audit fields and calls upsert with empty update', async () => {
-      const repo = new TestWritableRepository();
-      prismaTxMock.user.upsert.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('inserts the row when no row has the key', async () => {
+      const data = newUser();
 
-      const result = await repo.createIfNotExists({ id: 'e1' }, CREATE_DATA);
+      const result = await users().createIfNotExists({ sub: data.sub }, data);
 
-      expect(prismaTxMock.user.upsert).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.upsert).toHaveBeenCalledWith({
-        where: { id: 'e1' },
-        create: { ...CREATE_DATA, createdAt: expect.any(Date), createdBy: PRINCIPAL },
-        update: {}
-      });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+      expect(result).toEqual(expect.objectContaining({ ...data, createdBy: PRINCIPAL }));
+    });
+
+    it('returns the existing row without writing to it', async () => {
+      const existing = await users().create(newUser());
+
+      const result = await users().createIfNotExists({ sub: existing.sub }, newUser({ sub: existing.sub }));
+
+      expect(result).toEqual(existing);
+      // The audit trigger records updates, so an update would add a row
+      expect(await auditedActions()).toEqual([]);
+    });
+
+    it('throws a duplicate key problem when a soft deleted row holds the key', async () => {
+      const { id } = await submissions().create(newSubmission());
+      await submissions().delete({ id });
+
+      const result = submissions().createIfNotExists({ id }, newSubmission({ id }));
+
+      await expect(result).rejects.toBeInstanceOf(DuplicateKeyProblem);
+      await expect(result).rejects.toMatchObject({ fields: ['id'] });
     });
   });
 
   describe('update', () => {
-    it('stamps update audit fields and calls the delegate', async () => {
-      const repo = new TestWritableRepository();
-      prismaTxMock.user.update.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('updates the row with the principal and returns it', async () => {
+      const { id } = await submissions().create(newSubmission());
 
-      const result = await repo.update({ id: 'e1' }, { active: false });
+      const result = await submissions().update({ id }, { city: 'Nanaimo' });
 
-      expect(prismaTxMock.user.update).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.update).toHaveBeenCalledWith({
-        where: { id: 'e1' },
-        data: { active: false, updatedAt: expect.any(Date), updatedBy: PRINCIPAL }
-      });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+      expect(result).toEqual(
+        expect.objectContaining({ id, city: 'Nanaimo', updatedBy: PRINCIPAL, updatedAt: expect.any(Date) })
+      );
+    });
+
+    it('throws a not found problem when no row has the key', async () => {
+      await expect(users().update({ sub: 'missing' }, { email: 'x' })).rejects.toBeInstanceOf(NotFoundProblem);
+    });
+
+    it('leaves a soft deleted row alone', async () => {
+      const { id } = await submissions().create(newSubmission());
+      await submissions().delete({ id });
+
+      await expect(submissions().update({ id }, { city: 'Nanaimo' })).rejects.toBeInstanceOf(NotFoundProblem);
+    });
+
+    it('throws a duplicate key problem when the change clashes with another row', async () => {
+      const { sub } = await users().create(newUser());
+      const { id } = await users().create(newUser());
+
+      await expect(users().update({ id }, { sub })).rejects.toMatchObject({ status: 409, fields: ['sub'] });
     });
   });
 
   describe('upsert', () => {
-    it('stamps create audit on create and update audit on update', async () => {
-      const repo = new TestWritableRepository();
-      prismaTxMock.user.upsert.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('inserts the row when no row has the key', async () => {
+      const data = newUser();
 
-      const result = await repo.upsert({ id: 'e1' }, CREATE_DATA, { active: false });
+      const result = await users().upsert({ sub: data.sub }, data, { email: 'new@example.com' });
 
-      expect(prismaTxMock.user.upsert).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.upsert).toHaveBeenCalledWith({
-        where: { id: 'e1' },
-        create: { ...CREATE_DATA, createdAt: expect.any(Date), createdBy: PRINCIPAL },
-        update: { active: false, updatedAt: expect.any(Date), updatedBy: PRINCIPAL }
+      expect(result).toEqual(expect.objectContaining({ ...data, createdBy: PRINCIPAL, updatedBy: null }));
+    });
+
+    it('updates the existing row', async () => {
+      const existing = await users().create(newUser());
+
+      const result = await users().upsert({ sub: existing.sub }, newUser({ sub: existing.sub }), {
+        email: 'new@example.com'
       });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+
+      expect(result).toEqual(
+        expect.objectContaining({ id: existing.id, email: 'new@example.com', updatedBy: PRINCIPAL })
+      );
     });
   });
 
   describe('delete', () => {
-    it('soft deletes (update with audit + soft-delete stamps) when soft delete is enabled', async () => {
-      const repo = new TestWritableRepository(true);
-      prismaTxMock.user.update.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('soft deletes a row of a soft deleted table, with the principal', async () => {
+      const { id } = await submissions().create(newSubmission());
 
-      const result = await repo.delete({ id: 'e1' });
+      const result = await submissions().delete({ id });
 
-      expect(prismaTxMock.user.update).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.update).toHaveBeenCalledWith({
-        where: { id: 'e1' },
-        data: {
-          updatedAt: expect.any(Date),
-          updatedBy: PRINCIPAL,
-          deletedAt: expect.any(Date),
-          deletedBy: PRINCIPAL
-        }
-      });
-      expect(prismaTxMock.user.delete).not.toHaveBeenCalled();
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+      expect(result).toEqual(expect.objectContaining({ id, deletedBy: PRINCIPAL, deletedAt: expect.any(Date) }));
+      expect(await storedSubmission(id)).toEqual({ deleted_at: expect.any(Date), deleted_by: PRINCIPAL });
+      expect(await submissions().findUnique({ id })).toBeNull();
     });
 
-    it('hard deletes when the hard option is set even with soft delete enabled', async () => {
-      const repo = new TestWritableRepository(true);
-      prismaTxMock.user.delete.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('throws a not found problem when the row is already soft deleted', async () => {
+      const { id } = await submissions().create(newSubmission());
+      await submissions().delete({ id });
 
-      const result = await repo.delete({ id: 'e1' }, { hard: true });
-
-      expect(prismaTxMock.user.delete).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.delete).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(prismaTxMock.user.update).not.toHaveBeenCalled();
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+      await expect(submissions().delete({ id })).rejects.toBeInstanceOf(NotFoundProblem);
     });
 
-    it('hard deletes when soft delete is disabled', async () => {
-      const repo = new TestWritableRepository(false);
-      prismaTxMock.user.delete.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('removes the row when told to hard delete, even if it is soft deleted', async () => {
+      const { id } = await submissions().create(newSubmission());
+      await submissions().delete({ id });
 
-      const result = await repo.delete({ id: 'e1' });
+      const result = await submissions().delete({ id }, { hard: true });
 
-      expect(prismaTxMock.user.delete).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.delete).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(prismaTxMock.user.update).not.toHaveBeenCalled();
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+      expect(result).toMatchObject({ id });
+      expect(await storedSubmission(id)).toBeUndefined();
+    });
+
+    it('removes a row of a table that is not soft deleted', async () => {
+      const { id } = await users().create(newUser());
+
+      await users().delete({ id });
+
+      expect(await users().findUnique({ id }, { includeDeleted: true })).toBeNull();
+    });
+
+    it('throws a not found problem when no row has the key', async () => {
+      await expect(users().delete({ sub: 'missing' })).rejects.toBeInstanceOf(NotFoundProblem);
+    });
+
+    it('throws a foreign key problem when other rows still refer to the row', async () => {
+      await identityProviders().create({ idp: 'idir' });
+      await users().create(newUser({ idp: 'idir' }));
+
+      const result = identityProviders().delete({ idp: 'idir' });
+
+      await expect(result).rejects.toBeInstanceOf(ForeignKeyProblem);
+      await expect(result).rejects.toMatchObject({ status: 409 });
     });
   });
 
   describe('deleteMany', () => {
-    it('soft deletes (update with audit + soft-delete stamps) when soft delete is enabled', async () => {
-      const repo = new TestWritableRepository(true);
-      prismaTxMock.user.updateMany.mockResolvedValueOnce({ count: 1 });
+    it('soft deletes the matching rows and counts them', async () => {
+      const victoria = await submissions().create(newSubmission({ city: 'Victoria' }));
+      const nanaimo = await submissions().create(newSubmission({ city: 'Nanaimo' }));
 
-      const result = await repo.deleteMany({ active: false });
+      const result = await submissions().deleteMany((eb) => eb('city', '=', 'Victoria'));
 
-      expect(prismaTxMock.user.updateMany).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.updateMany).toHaveBeenCalledWith({
-        where: { active: false },
-        data: {
-          updatedAt: expect.any(Date),
-          updatedBy: PRINCIPAL,
-          deletedAt: expect.any(Date),
-          deletedBy: PRINCIPAL
-        }
-      });
-      expect(prismaTxMock.user.deleteMany).not.toHaveBeenCalled();
-      expect(result).toStrictEqual({ count: 1 });
+      expect(result).toEqual({ count: 1 });
+      expect(await storedSubmission(victoria.id)).toEqual({ deleted_at: expect.any(Date), deleted_by: PRINCIPAL });
+      expect(await storedSubmission(nanaimo.id)).toEqual({ deleted_at: null, deleted_by: null });
     });
 
-    it('hard deletes when the hard option is set even with soft delete enabled', async () => {
-      const repo = new TestWritableRepository(true);
-      prismaTxMock.user.deleteMany.mockResolvedValueOnce({ count: 1 });
+    it('does not count rows that are already soft deleted', async () => {
+      const { id } = await submissions().create(newSubmission());
+      await submissions().delete({ id });
 
-      await repo.deleteMany({ active: false }, { hard: true });
-
-      expect(prismaTxMock.user.deleteMany).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.deleteMany).toHaveBeenCalledWith({ where: { active: false } });
-      expect(prismaTxMock.user.updateMany).not.toHaveBeenCalled();
+      expect(await submissions().deleteMany((eb) => eb('id', '=', id))).toEqual({ count: 0 });
     });
 
-    it('hard deletes when soft delete is disabled', async () => {
-      const repo = new TestWritableRepository(false);
-      prismaTxMock.user.deleteMany.mockResolvedValueOnce({ count: 1 });
+    it('removes the matching rows when told to hard delete, soft deleted ones included', async () => {
+      const { id } = await submissions().create(newSubmission());
+      await submissions().create(newSubmission());
+      await submissions().delete({ id });
 
-      await repo.deleteMany({ active: false });
+      const result = await submissions().deleteMany((eb) => eb('id', '=', id), { hard: true });
 
-      expect(prismaTxMock.user.deleteMany).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.deleteMany).toHaveBeenCalledWith({ where: { active: false } });
-      expect(prismaTxMock.user.updateMany).not.toHaveBeenCalled();
+      expect(result).toEqual({ count: 1 });
+      expect(await storedSubmission(id)).toBeUndefined();
+    });
+
+    it('removes the matching rows of a table that is not soft deleted', async () => {
+      await users().create(newUser({ active: false }));
+      await users().create(newUser({ active: true }));
+
+      const result = await users().deleteMany((eb) => eb('active', '=', false));
+
+      expect(result).toEqual({ count: 1 });
+      expect(await users().count((query) => query.where('active', '=', false))).toBe(0);
     });
   });
 });

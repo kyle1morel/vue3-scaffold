@@ -80,6 +80,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     await createIndex(db, 'audit', 'logged_actions', [column]);
   }
 
+  // A deleted row can't carry who deleted it, so UnitOfWork sets audit.principal for each transaction instead.
+  // Once a session has set it, it reads '' rather than null outside a transaction that set it.
   await sql`CREATE OR REPLACE FUNCTION audit.if_modified_func() RETURNS trigger AS $body$
     DECLARE
         v_old_data json;
@@ -94,8 +96,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
             RETURN NEW;
         elsif (TG_OP = 'DELETE') then
             v_old_data := row_to_json(OLD);
-            insert into audit.logged_actions ("schema_name", "table_name", "db_user", "action_timestamp", "action", "original_data")
-            values (TG_TABLE_SCHEMA::TEXT, TG_TABLE_NAME::TEXT, SESSION_USER::TEXT, now(), TG_OP::TEXT, v_old_data);
+            insert into audit.logged_actions ("schema_name", "table_name", "db_user", "updated_by_username", "action_timestamp", "action", "original_data")
+            values (TG_TABLE_SCHEMA::TEXT, TG_TABLE_NAME::TEXT, SESSION_USER::TEXT, NULLIF(current_setting('audit.principal', true), ''), now(), TG_OP::TEXT, v_old_data);
             RETURN OLD;
         else
             RAISE WARNING '[AUDIT.IF_MODIFIED_FUNC] - Other action occurred: %, at %', TG_OP, now();

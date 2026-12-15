@@ -1,10 +1,9 @@
 import { WritableRepository } from './writable.ts';
 
-import type { PrismaTransactionClient } from '#src/db/database';
+import type { Database } from '#src/db/client';
 
-export class SubmissionRepository extends WritableRepository<PrismaTransactionClient['submission']> {
-  constructor(tx: PrismaTransactionClient, principal: string) {
-    // Soft deleted, so a deleted submission stays in the table and in the audit history.
-    super(tx.submission, principal, true);
+export class SubmissionRepository extends WritableRepository<'submission'> {
+  constructor(db: Database, principal: string) {
+    super(db, 'submission', principal);
   }
 }

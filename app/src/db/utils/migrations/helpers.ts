@@ -98,7 +98,7 @@ export function dropUpdatedAtTrigger(
 }
 
 /**
- * Adds audit timestamps, and the soft delete columns used by the filterDeleted extension, to a table builder.
+ * Adds audit timestamps, and the soft delete columns used by the filterDeleted plugin, to a table builder.
  * @param qb - The table builder to add timestamps to.
  * @returns The table builder with timestamps added. Should be invoked within a $call.
  */

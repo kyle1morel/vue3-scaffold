@@ -1,9 +1,9 @@
 import { WritableRepository } from './writable.ts';
 
-import type { PrismaTransactionClient } from '#src/db/database';
+import type { Database } from '#src/db/client';
 
-export class IdentityProviderRepository extends WritableRepository<PrismaTransactionClient['identity_provider']> {
-  constructor(tx: PrismaTransactionClient, principal: string) {
-    super(tx.identity_provider, principal);
+export class IdentityProviderRepository extends WritableRepository<'identityProvider'> {
+  constructor(db: Database, principal: string) {
+    super(db, 'identityProvider', principal);
   }
 }

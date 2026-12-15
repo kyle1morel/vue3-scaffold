@@ -1,79 +1,110 @@
-import { mapPrismaError, NotFoundProblem } from '#src/db/errors';
+import { includeDeleted } from '#src/db/client';
+import { mapDatabaseError, NotFoundProblem } from '#src/db/errors';
 import { getLogger } from '#src/utils/log';
 
-import type { Prisma } from '#prismaClient';
+import type { Selectable, SelectQueryBuilder } from 'kysely';
+import type { Database, TableName } from '#src/db/client';
+import type { DB, UniqueKeys } from '#src/db/generated/db';
 
 const log = getLogger(import.meta.filename);
 
+/** A table's row with every column. */
+export type Row<T extends TableName> = Selectable<DB[T]>;
+
+// Distributes over the keys, allowing the columns of one and no others
+type OnlyKey<T extends TableName, K> = K extends unknown
+  ? K & Partial<Record<Exclude<keyof Row<T>, keyof K>, never>>
+  : never;
+
 /**
- * Typed view of a Prisma model delegate. Each method is generic
- * over its args so the return type is computed from the caller's
- * select/include via `Prisma.Result`.
+ * The columns of a table's primary key, or of one of its unique constraints. Without other columns, even from a
+ * variable, as Postgres refuses an ON CONFLICT whose columns aren't exactly those of one constraint.
  */
-export interface ReadableModelDelegate<D> {
-  count<A extends Prisma.Args<D, 'count'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<D, 'count'>>
-  ): Promise<Prisma.Result<D, A, 'count'>>;
-  findFirst<A extends Prisma.Args<D, 'findFirst'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<D, 'findFirst'>>
-  ): Promise<Prisma.Result<D, A, 'findFirst'>>;
-  findFirstOrThrow<A extends Prisma.Args<D, 'findFirstOrThrow'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<D, 'findFirstOrThrow'>>
-  ): Promise<Prisma.Result<D, A, 'findFirstOrThrow'>>;
-  findMany<A extends Prisma.Args<D, 'findMany'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<D, 'findMany'>>
-  ): Promise<Prisma.Result<D, A, 'findMany'>>;
-  findUnique<A extends Prisma.Args<D, 'findUnique'>>(
-    args: Prisma.SelectSubset<A, Prisma.Args<D, 'findUnique'>>
-  ): Promise<Prisma.Result<D, A, 'findUnique'>>;
+export type UniqueWhere<T extends TableName> = OnlyKey<T, UniqueKeys[T]>;
+
+/** A query for every column of a table, to narrow with `where`, `orderBy`, `limit` and so on. */
+export type RowQuery<T extends TableName> = SelectQueryBuilder<DB, T, Row<T>>;
+
+/** Narrows a query, or adds to what it selects, such as related rows with `jsonArrayFrom`. */
+export type Build<T extends TableName, O> = (query: RowQuery<T>) => SelectQueryBuilder<DB, T, O>;
+
+export interface ReadOptions {
+  includeDeleted?: boolean;
 }
 
-export abstract class ReadableRepository<TDelegate> {
-  protected model: ReadableModelDelegate<TDelegate>;
-  protected softDeleteEnabled: boolean;
+/**
+ * Untyped view of the query builders. Kysely can't resolve columns while the table is still a type parameter, so the
+ * base repositories call this view and type their own arguments and results instead.
+ */
+export interface UntypedQuery {
+  as(alias: string): unknown;
+  clearOrderBy(): UntypedQuery;
+  execute(): Promise<unknown[]>;
+  executeTakeFirst(): Promise<unknown>;
+  limit(limit: number): UntypedQuery;
+  select(build: (eb: { fn: { countAll(): { as(alias: string): unknown } } }) => unknown): UntypedQuery;
+  selectAll(): UntypedQuery;
+  where(column: string, operator: '=', value: unknown): UntypedQuery;
+}
 
-  protected constructor(model: TDelegate, softDeleteEnabled = false) {
-    this.model = model as ReadableModelDelegate<TDelegate>;
-    this.softDeleteEnabled = softDeleteEnabled;
+/**
+ * Narrows a query to the row that a unique key identifies.
+ * @typeParam Q - The query type.
+ * @param query - The query.
+ * @param where - The unique key.
+ * @returns The narrowed query.
+ * @throws {@link TypeError} If a column of the key is missing, as the query would then reach other rows.
+ */
+export function whereUnique<Q extends { where(column: string, operator: '=', value: unknown): Q }>(
+  query: Q,
+  where: object
+): Q {
+  const key = Object.entries(where);
+  if (key.length === 0 || key.some(([, value]) => value === undefined)) throw new TypeError('Incomplete unique key');
+
+  return key.reduce((narrowed, [column, value]) => narrowed.where(column, '=', value), query);
+}
+
+export abstract class ReadableRepository<T extends TableName> {
+  protected readonly db: Database;
+  protected readonly table: T;
+
+  protected constructor(db: Database, table: T) {
+    this.db = db;
+    this.table = table;
   }
 
   //-------------------------
   // Query Helpers
   //-------------------------
 
-  private withNotDeleted<A>(args: A, includeDeleted: boolean): A {
-    // The filterDeleted extension filters every model with deletedAt, so it needs the flag too.
-    if (includeDeleted) {
-      return { ...args, includeDeleted: true } as A;
-    }
+  private select(from: unknown, options?: ReadOptions): UntypedQuery {
+    // The filterDeleted plugin hides soft deleted rows, so seeing them takes a client without it.
+    const db = options?.includeDeleted === true ? includeDeleted(this.db) : this.db;
+    return db.selectFrom(from as TableName) as unknown as UntypedQuery;
+  }
 
-    if (!this.softDeleteEnabled) {
-      return args;
-    }
+  private rows(options?: ReadOptions): UntypedQuery {
+    return this.select(this.table, options).selectAll();
+  }
 
-    const base = (args ?? {}) as { where?: object };
-
-    return {
-      ...base,
-      where: {
-        ...base.where,
-        deletedAt: null
-      }
-    } as A; // Contained assertion: object spread widens, re-pin to `A`
+  private build<O>(build: Build<T, O> | undefined, options?: ReadOptions): UntypedQuery {
+    const rows = this.rows(options);
+    return build ? (build(rows as unknown as RowQuery<T>) as unknown as UntypedQuery) : rows;
   }
 
   /**
-   * Runs a Prisma call, translating any error it throws into a Problem.
-   * @param fn - The Prisma call to run.
-   * @returns The call's result.
+   * Runs a query, translating any error it throws into a Problem.
+   * @param fn - The query to run.
+   * @returns The query's result.
    * @throws {@link Problem} The translated error.
    */
-  protected async execute<T>(fn: () => Promise<T>): Promise<T> {
+  protected async execute<R>(fn: () => Promise<R>): Promise<R> {
     try {
       return await fn();
     } catch (e) {
-      const problem = mapPrismaError(e);
-      // The Problem replaces Prisma's message and stack, so keep the original where a 5xx needs debugging.
+      const problem = mapDatabaseError(e);
+      // The Problem replaces the driver's message and stack, so keep the original where a 5xx needs debugging.
       if (problem.status >= 500) log.error(e);
       throw problem;
     }
@@ -83,51 +114,58 @@ export abstract class ReadableRepository<TDelegate> {
   // Reads
   //-------------------------
 
-  public async count<A extends Prisma.Args<TDelegate, 'count'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'count'>>,
-    options?: { includeDeleted?: boolean }
-  ): Promise<Prisma.Result<TDelegate, A, 'count'>> {
-    return this.execute(() => this.model.count(this.withNotDeleted(args, options?.includeDeleted === true)));
+  /**
+   * Counts the rows that a query returns, after any limit, offset, grouping or distinct.
+   * @typeParam O - The type of the rows the query returns.
+   * @param build - Narrows the query.
+   * @param options - Whether to count soft deleted rows too.
+   * @returns The number of rows.
+   */
+  public async count<O>(build?: Build<T, O>, options?: ReadOptions): Promise<number> {
+    const result = await this.execute(() =>
+      // Counts a subquery, as a limit or grouping beside count(*) would apply to the count instead of the rows
+      this.select(this.build(build, options).clearOrderBy().as('rows'), options)
+        .select((eb) => eb.fn.countAll().as('total'))
+        .executeTakeFirst()
+    );
+
+    // Postgres counts in bigint, which the driver returns as a string.
+    return Number((result as { total: string }).total);
   }
 
-  public async findMany<A extends Prisma.Args<TDelegate, 'findMany'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findMany'>>,
-    options?: { includeDeleted?: boolean }
-  ): Promise<Prisma.Result<TDelegate, A, 'findMany'>> {
-    return this.execute(() => this.model.findMany(this.withNotDeleted(args, options?.includeDeleted === true)));
+  public async findMany<O = Row<T>>(build?: Build<T, O>, options?: ReadOptions): Promise<O[]> {
+    return this.execute(() => this.build(build, options).execute() as Promise<O[]>);
   }
 
-  public async findFirst<A extends Prisma.Args<TDelegate, 'findFirst'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findFirst'>>,
-    options?: { includeDeleted?: boolean }
-  ): Promise<Prisma.Result<TDelegate, A, 'findFirst'>> {
-    return this.execute(() => this.model.findFirst(this.withNotDeleted(args, options?.includeDeleted === true)));
+  public async findFirst<O = Row<T>>(build?: Build<T, O>, options?: ReadOptions): Promise<O | null> {
+    const row = await this.execute(() => this.build(build, options).limit(1).executeTakeFirst());
+
+    return (row as O | undefined) ?? null;
   }
 
-  public async findFirstOrThrow<A extends Prisma.Args<TDelegate, 'findFirstOrThrow'>>(
-    args?: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findFirstOrThrow'>>,
-    options?: { includeDeleted?: boolean }
-  ): Promise<Prisma.Result<TDelegate, A, 'findFirstOrThrow'>> {
-    return this.execute(() => this.model.findFirstOrThrow(this.withNotDeleted(args, options?.includeDeleted === true)));
+  public async findFirstOrThrow<O = Row<T>>(build?: Build<T, O>, options?: ReadOptions): Promise<O> {
+    const row = await this.findFirst(build, options);
+
+    if (!row) {
+      throw new NotFoundProblem();
+    }
+
+    return row;
   }
 
-  public async findUnique<A extends Prisma.Args<TDelegate, 'findUnique'>>(
-    args: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findUnique'>>,
-    options?: { includeDeleted?: boolean }
-  ): Promise<Prisma.Result<TDelegate, A, 'findUnique'>> {
-    return this.execute(() => this.model.findUnique(this.withNotDeleted(args, options?.includeDeleted === true)));
+  public async findUnique(where: UniqueWhere<T>, options?: ReadOptions): Promise<Row<T> | null> {
+    const row = await this.execute(() => whereUnique(this.rows(options), where).executeTakeFirst());
+
+    return (row as Row<T> | undefined) ?? null;
   }
 
-  public async findUniqueOrThrow<A extends Prisma.Args<TDelegate, 'findUnique'>>(
-    args: Prisma.SelectSubset<A, Prisma.Args<TDelegate, 'findUnique'>>,
-    options?: { includeDeleted?: boolean }
-  ): Promise<NonNullable<Prisma.Result<TDelegate, A, 'findUnique'>>> {
-    const entity = await this.findUnique(args, options);
+  public async findUniqueOrThrow(where: UniqueWhere<T>, options?: ReadOptions): Promise<Row<T>> {
+    const entity = await this.findUnique(where, options);
 
     if (!entity) {
       throw new NotFoundProblem();
     }
 
-    return entity as NonNullable<Prisma.Result<TDelegate, A, 'findUnique'>>;
+    return entity;
   }
 }

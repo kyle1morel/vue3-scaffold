@@ -1,39 +1,23 @@
-import { PrismaPg } from '@prisma/adapter-pg';
+import { sql } from 'kysely';
+import pg from 'pg';
 
-import { PrismaClient } from '#prismaClient';
-import filterDeletedTransform from './extensions/filterDeleted.ts';
+import { createDatabase } from './client.ts';
+import { GuardedPostgresDialect } from './dialect.ts';
 import { getDatabaseUrl } from './url.ts';
 import { getLogger } from '#src/utils/log';
 
+export * from './client.ts';
+
 const log = getLogger(import.meta.filename);
 
-const adapter = new PrismaPg({ connectionString: getDatabaseUrl(), max: Number(process.env.SERVER_DB_POOL_MAX) });
+const pool = new pg.Pool({ connectionString: getDatabaseUrl(), max: Number(process.env.SERVER_DB_POOL_MAX) });
+// Without a listener, losing an idle connection would crash the process. The pool replaces it on the next query.
+pool.on('error', (error) => log.error(error, 'Idle database connection failed'));
 
-// These two types are a workaround for using Prisma's TransactionClient type while also extending the client.
-// The interface is necessary for function args to not show an expanded type
-// see - https://github.com/prisma/prisma/issues/20738.
-export type ExtendedClient = typeof prisma;
-type _PrismaTransactionClient = Parameters<Parameters<ExtendedClient['$transaction']>[0]>[0];
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface PrismaTransactionClient extends _PrismaTransactionClient {}
-
-const client = new PrismaClient({
-  log: [
-    { emit: 'event', level: 'error' },
-    { emit: 'event', level: 'warn' }
-  ],
-  errorFormat: 'pretty',
-  adapter
-});
-
-// Route Prisma's own logs through pino so they are structured like everything else; must happen before $extends.
-client.$on('error', (e) => log.error({ target: e.target }, e.message));
-client.$on('warn', (e) => log.warn({ target: e.target }, e.message));
-
-const prisma = client.$extends(filterDeletedTransform);
-
-export default prisma;
-export type PrismaClientType = typeof prisma;
+/**
+ * The Kysely client. It connects on first use, and `db.destroy()` closes its connections.
+ */
+export const db = createDatabase(new GuardedPostgresDialect({ pool }));
 
 /**
  * Checks the health of the database by executing a simple query.
@@ -43,9 +27,9 @@ export type PrismaClientType = typeof prisma;
  */
 export async function checkDatabaseHealth(): Promise<boolean> {
   try {
-    const result = await prisma.$queryRaw<{ result: number }[]>`SELECT 1 AS result`;
+    const { rows } = await sql<{ result: number }>`SELECT 1 AS result`.execute(db);
     log.debug('Database is healthy');
-    return result[0]?.result === 1;
+    return rows[0]?.result === 1;
   } catch (error) {
     log.error(error, 'Database is unhealthy');
     return false;

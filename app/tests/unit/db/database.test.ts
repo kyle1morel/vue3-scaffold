@@ -1,61 +1,56 @@
-import { mockDeep } from 'vitest-mock-extended';
+import { useTestDatabase } from '#tests/helpers/testDatabase';
 
 import type * as DatabaseModule from '#src/db/database';
 
-vi.stubEnv('SERVER_DB_PASSWORD', 'p@ss:w/o?r#d%');
+const { mockLog } = vi.hoisted(() => ({ mockLog: { debug: vi.fn(), error: vi.fn() } }));
 
-const prismaInternalMock = mockDeep<DatabaseModule.ExtendedClient>();
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-(prismaInternalMock as any).$extends = vi.fn().mockReturnValue(prismaInternalMock);
+vi.mock('#src/utils/log', () => ({
+  getLogger: () => mockLog
+}));
 
-vi.mock('#prismaClient', async () => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const actual = await vi.importActual<any>('#prismaClient');
-  return {
-    ...actual,
-    // Must be a regular function (not an arrow) so `new PrismaClient(...)` works.
-    PrismaClient: vi.fn(function () {
-      return prismaInternalMock;
-    })
-  };
-});
+const database = useTestDatabase();
 
-let checkDatabaseHealth: (typeof DatabaseModule)['checkDatabaseHealth'];
-
-beforeEach(async () => {
-  const actual = await vi.importActual<typeof DatabaseModule>('#src/db/database');
-  checkDatabaseHealth = actual.checkDatabaseHealth;
-});
+/**
+ * Loads the real database module, which connects with the SERVER_DB_* variables.
+ * @param address - The host:port to connect to.
+ * @returns The module.
+ */
+const loadDatabase = async (address: string) => {
+  const [host, port] = address.split(':');
+  vi.stubEnv('SERVER_DB_HOST', host);
+  vi.stubEnv('SERVER_DB_PORT', port);
+  vi.stubEnv('SERVER_DB_USERNAME', 'postgres');
+  vi.stubEnv('SERVER_DB_DATABASE', 'postgres');
+  vi.resetModules();
+  return vi.importActual<typeof DatabaseModule>('#src/db/database');
+};
 
 describe('checkDatabaseHealth', () => {
+  let loaded: typeof DatabaseModule | undefined;
+
   beforeEach(() => {
-    prismaInternalMock.$queryRaw.mockReset();
+    vi.clearAllMocks();
   });
 
-  it('returns true when the query resolves with { result: 1 }', async () => {
-    prismaInternalMock.$queryRaw.mockResolvedValueOnce([{ result: 1 }]);
-
-    const result = await checkDatabaseHealth();
-
-    expect(prismaInternalMock.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(prismaInternalMock.$queryRaw).toHaveBeenCalledWith(expect.arrayContaining(['SELECT 1 AS result']));
-    expect(result).toBe(true);
+  afterEach(async () => {
+    await loaded?.db.destroy();
+    loaded = undefined;
+    vi.unstubAllEnvs();
   });
 
-  it('returns false when the query rejects', async () => {
-    prismaInternalMock.$queryRaw.mockRejectedValueOnce(new Error('Database error'));
+  it('returns true when the database answers', async () => {
+    loaded = await loadDatabase(database.address);
 
-    const result = await checkDatabaseHealth();
-
-    expect(prismaInternalMock.$queryRaw).toHaveBeenCalledTimes(1);
-    expect(result).toBe(false);
+    expect(await loaded.checkDatabaseHealth()).toBe(true);
+    expect(mockLog.error).toHaveBeenCalledTimes(0);
   });
 
-  it('returns false when the query resolves but result is not 1', async () => {
-    prismaInternalMock.$queryRaw.mockResolvedValueOnce([{ result: 0 }]);
+  it('returns false and logs the error when the database cannot be reached', async () => {
+    // Nothing listens on port 1
+    loaded = await loadDatabase('127.0.0.1:1');
 
-    const result = await checkDatabaseHealth();
-
-    expect(result).toBe(false);
+    expect(await loaded.checkDatabaseHealth()).toBe(false);
+    expect(mockLog.error).toHaveBeenCalledTimes(1);
+    expect(mockLog.error).toHaveBeenCalledWith(expect.any(Error), 'Database is unhealthy');
   });
 });

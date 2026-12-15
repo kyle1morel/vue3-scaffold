@@ -21,12 +21,10 @@ Read these before working in their area:
 
 ## Gotchas
 
-- The Prisma client in `app/src/db/generated/` is git-ignored and built on install. After pulling a change to
-  `schema.prisma`, run `npm run prisma:generate` in `app/`, or typecheck and tests fail. Unit tests mock Prisma and
-  need no database.
-- `app/src/db/prisma/schema.prisma` is pulled from the database. Never edit it by hand: change the database with a
-  migration and `npm run migrate:latest`, which needs a running Postgres and `app/.env`. Never run `prisma migrate` or
-  `prisma db push`.
+- `app/src/db/generated/` is generated from the migrated database and committed. Never edit it by hand: change the
+  database with a migration and `npm run migrate:latest`, which regenerates it and needs a running Postgres and
+  `app/.env`. Unit tests need no Postgres: repository tests run on PGlite, an in-memory Postgres started by
+  `useTestDatabase()` in `app/tests/helpers/testDatabase.ts`, and other tests mock the repositories.
 - Never edit a migration once it is merged. Deployed databases record migrations by name, so add a new one instead.
 - Add dependencies at exact versions with `npm i -E`; plain `npm i` saves a `^` range.
 

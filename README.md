@@ -5,7 +5,7 @@
 
 [![Tests](https://github.com/kyle1morel/vue3-scaffold/actions/workflows/unit-tests.yaml/badge.svg)](https://github.com/kyle1morel/vue3-scaffold/actions/workflows/unit-tests.yaml)
 
-A Vue 3 and Express application scaffold with OIDC authentication, a Prisma/Kysely backed `user` and `identity_provider` model, audit logging, generated OpenAPI types, and a demo form and submissions list built on components styled to the BC Design System.
+A Vue 3 and Express application scaffold with OIDC authentication, a Kysely backed `user` and `identity_provider` model, audit logging, generated OpenAPI types, and a demo form and submissions list built on components styled to the BC Design System.
 
 ## Directory Structure
 
@@ -16,7 +16,7 @@ app/                       - Application Root
 ├── config/                - Identity provider list and feature flag JSON files
 ├── src/                   - Node.js web application
 │   ├── controllers/       - Controller Layer
-│   ├── db/                - Database Layer (migrations, Prisma schema, unit of work)
+│   ├── db/                - Database Layer (migrations, generated types, unit of work)
 │   ├── docs/              - OpenAPI documentation
 │   ├── domains/           - Domain Layer
 │   ├── middleware/        - Middleware Layer
@@ -69,7 +69,7 @@ You can quickly run this application in development mode after cloning by openin
 
 - Use Node 26, as pinned in [.nvmrc](.nvmrc) (`nvm use` on macOS/Linux; nvm-windows needs `nvm use 26`). `npm ci` refuses older versions.
 - Create `app/.env` (git-ignored) to override the defaults in [app/.env.default](app/.env.default). It is loaded with [dotenv](https://github.com/motdotla/dotenv); real environment variables always take precedence. At minimum set:
-  - `SERVER_DB_USERNAME`, `SERVER_DB_PASSWORD`, `SERVER_DB_DATABASE` (used by the app, migrations and the Prisma CLI)
+  - `SERVER_DB_USERNAME`, `SERVER_DB_PASSWORD`, `SERVER_DB_DATABASE` (used by the app and migrations)
   - `FRONTEND_OIDC_AUTHORITY`, `FRONTEND_OIDC_CLIENTID`, `SERVER_OIDC_AUTHORITY`, `SERVER_OIDC_AUDIENCE`
 
 ```sh

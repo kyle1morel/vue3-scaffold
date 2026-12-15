@@ -1,11 +1,9 @@
-import { TEST_IDIR_USER_1 } from '#tests/unit/data/index';
-import { prismaTxMock } from '#tests/__mocks__/prismaMock';
-import { Prisma } from '#prismaClient';
+import { useTestDatabase } from '#tests/helpers/testDatabase';
+import { newSubmission, newUser } from '#tests/helpers/rows';
 import { DatabaseProblem, NotFoundProblem } from '#src/db/errors';
-import { ReadableRepository } from '#src/repositories/readable';
+import { SubmissionRepository, UserRepository, whereUnique } from '#src/repositories/index';
 
-import type { Mock } from 'vitest';
-import type { PrismaTransactionClient } from '#src/db/database';
+import type { Build, Row, UniqueWhere } from '#src/repositories/index';
 
 const { mockLog } = vi.hoisted(() => ({ mockLog: { error: vi.fn() } }));
 
@@ -13,194 +11,220 @@ vi.mock('#src/utils/log', () => ({
   getLogger: () => mockLog
 }));
 
+const PRINCIPAL = 'principal-id';
+const database = useTestDatabase();
+
+const submissions = () => new SubmissionRepository(database.db, PRINCIPAL);
+const users = () => new UserRepository(database.db, PRINCIPAL);
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-// Tiny concrete subclass exposing the protected constructor over a real (deep-mocked) delegate.
-class TestReadableRepository extends ReadableRepository<PrismaTransactionClient['user']> {
-  constructor(softDeleteEnabled = false) {
-    super(prismaTxMock.user, softDeleteEnabled);
-  }
-}
-
 describe('ReadableRepository', () => {
-  describe('execute error handling', () => {
-    it('turns a P2025 from findFirstOrThrow into a not found problem without logging it', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.findFirstOrThrow.mockRejectedValueOnce(
-        new Prisma.PrismaClientKnownRequestError('No record was found', { code: 'P2025', clientVersion: 'test' })
-      );
+  describe('findMany', () => {
+    it('returns every row with every column', async () => {
+      const created = await submissions().create(newSubmission({ city: 'Victoria' }));
 
-      const result = repo.findFirstOrThrow({ where: { id: 'e1' } });
-
-      await expect(result).rejects.toBeInstanceOf(NotFoundProblem);
-      await expect(result).rejects.toMatchObject({ status: 404 });
-      expect(mockLog.error).not.toHaveBeenCalled();
+      expect(await submissions().findMany()).toEqual([created]);
     });
 
-    it.each(['count', 'findMany', 'findFirst', 'findFirstOrThrow', 'findUnique'] as const)(
-      'turns an unknown error from %s into a database problem and logs the original',
-      async (method) => {
-        const repo = new TestReadableRepository();
-        const error = new Error('Connection lost');
-        // Indexing the deep mock with a union of method names is too deep for tsc to resolve.
-        (prismaTxMock.user[method] as Mock).mockRejectedValueOnce(error);
-        const read = repo[method] as (args: unknown) => Promise<unknown>;
+    it('applies the query the builder narrows', async () => {
+      await submissions().create(newSubmission({ city: 'Victoria' }));
+      const nanaimo = await submissions().create(newSubmission({ city: 'Nanaimo' }));
 
-        const result = read.call(repo, { where: { id: 'e1' } });
+      const result = await submissions().findMany((query) => query.where('city', '=', 'Nanaimo'));
 
-        await expect(result).rejects.toBeInstanceOf(DatabaseProblem);
-        await expect(result).rejects.toMatchObject({ status: 500 });
-        expect(mockLog.error).toHaveBeenCalledTimes(1);
-        expect(mockLog.error).toHaveBeenCalledWith(error);
-      }
-    );
+      expect(result).toEqual([nanaimo]);
+    });
+
+    it('returns what the builder selects', async () => {
+      await submissions().create(newSubmission({ city: 'Victoria' }));
+
+      const result = await submissions().findMany((query) => query.clearSelect().select('city'));
+
+      expect(result).toEqual([{ city: 'Victoria' }]);
+    });
+
+    it('hides soft deleted rows unless asked for them', async () => {
+      const live = await submissions().create(newSubmission());
+      const deleted = await submissions().create(newSubmission());
+      await submissions().delete({ id: deleted.id });
+
+      expect(await submissions().findMany()).toEqual([live]);
+      expect(await submissions().findMany(undefined, { includeDeleted: true })).toHaveLength(2);
+    });
+
+    it('reads date columns as the date, with no time or zone', async () => {
+      await submissions().create(newSubmission({ startDate: '2026-01-02' }));
+
+      const [row] = await submissions().findMany();
+
+      expect(row?.startDate).toBe('2026-01-02');
+    });
   });
 
   describe('count', () => {
-    it('passes args through to the delegate and returns the result', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.count.mockResolvedValueOnce(3);
+    it('counts the rows the builder narrows to, as a number', async () => {
+      await submissions().create(newSubmission({ city: 'Victoria' }));
+      await submissions().create(newSubmission({ city: 'Victoria' }));
+      await submissions().create(newSubmission({ city: 'Nanaimo' }));
 
-      const result = await repo.count({ where: { id: 'e1' } });
-
-      expect(prismaTxMock.user.count).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.count).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(result).toBe(3);
+      expect(await submissions().count()).toBe(3);
+      expect(await submissions().count((query) => query.where('city', '=', 'Victoria'))).toBe(2);
     });
-  });
 
-  describe('findMany', () => {
-    it('passes args through to the delegate and returns the result', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.findMany.mockResolvedValueOnce([TEST_IDIR_USER_1]);
+    it('ignores the order and selection of the builder', async () => {
+      await submissions().create(newSubmission());
 
-      const result = await repo.findMany({ where: { id: 'e1' } });
+      const result = await submissions().count((query) => query.clearSelect().select('city').orderBy('city'));
 
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(result).toStrictEqual([TEST_IDIR_USER_1]);
+      expect(result).toBe(1);
+    });
+
+    it.each<[string, Build<'submission', unknown>, number]>([
+      ['a limit', (query) => query.limit(2), 2],
+      ['an offset', (query) => query.offset(2), 4],
+      ['a limit and an offset past the last row', (query) => query.limit(10).offset(20), 0],
+      ['distinct values', (query) => query.clearSelect().select('city').distinct(), 2],
+      ['groups', (query) => query.clearSelect().select('city').groupBy('city'), 2],
+      ['no groups', (query) => query.clearSelect().select('city').where('city', '=', 'x').groupBy('city'), 0]
+    ])('counts the rows the query returns with %s', async (_, build, expected) => {
+      for (const city of ['Victoria', 'Victoria', 'Victoria', 'Victoria', 'Victoria', 'Nanaimo']) {
+        await submissions().create(newSubmission({ city }));
+      }
+
+      expect(await submissions().count(build)).toBe(expected);
+      expect(await submissions().findMany(build)).toHaveLength(expected);
+    });
+
+    it('leaves out soft deleted rows unless asked for them', async () => {
+      await submissions().create(newSubmission());
+      const deleted = await submissions().create(newSubmission());
+      await submissions().delete({ id: deleted.id });
+
+      expect(await submissions().count()).toBe(1);
+      expect(await submissions().count(undefined, { includeDeleted: true })).toBe(2);
     });
   });
 
   describe('findFirst', () => {
-    it('passes args through to the delegate and returns the result', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.findFirst.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('returns the first row in the builder order', async () => {
+      await submissions().create(newSubmission({ firstName: 'Bea' }));
+      const first = await submissions().create(newSubmission({ firstName: 'Ann' }));
 
-      const result = await repo.findFirst({ where: { id: 'e1' } });
+      expect(await submissions().findFirst((query) => query.orderBy('firstName'))).toEqual(first);
+    });
 
-      expect(prismaTxMock.user.findFirst).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.findFirst).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+    it('returns null when no row matches', async () => {
+      expect(await submissions().findFirst()).toBeNull();
     });
   });
 
   describe('findFirstOrThrow', () => {
-    it('passes args through to the delegate and returns the result', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.findFirstOrThrow.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('returns the first row', async () => {
+      const created = await submissions().create(newSubmission());
 
-      const result = await repo.findFirstOrThrow({ where: { id: 'e1' } });
+      expect(await submissions().findFirstOrThrow()).toEqual(created);
+    });
 
-      expect(prismaTxMock.user.findFirstOrThrow).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.findFirstOrThrow).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+    it('throws a not found problem without logging when no row matches', async () => {
+      const result = submissions().findFirstOrThrow();
+
+      await expect(result).rejects.toBeInstanceOf(NotFoundProblem);
+      await expect(result).rejects.toMatchObject({ status: 404 });
+      expect(mockLog.error).toHaveBeenCalledTimes(0);
     });
   });
 
   describe('findUnique', () => {
-    it('passes args through to the delegate and returns the result', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.findUnique.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('finds a row by its primary key', async () => {
+      const created = await users().create(newUser());
 
-      const result = await repo.findUnique({ where: { id: 'e1' } });
+      expect(await users().findUnique({ id: created.id })).toEqual(created);
+    });
 
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledTimes(1);
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+    it('finds a row by a unique constraint', async () => {
+      const created = await users().create(newUser());
+
+      expect(await users().findUnique({ sub: created.sub })).toEqual(created);
+    });
+
+    it('returns null when no row has the key', async () => {
+      expect(await users().findUnique({ sub: 'missing' })).toBeNull();
+    });
+
+    it('hides a soft deleted row unless asked for it', async () => {
+      const { id } = await submissions().create(newSubmission());
+      await submissions().delete({ id });
+
+      expect(await submissions().findUnique({ id })).toBeNull();
+      expect(await submissions().findUnique({ id }, { includeDeleted: true })).toMatchObject({ id });
+    });
+
+    it('refuses a key with a missing column, which would match other rows', async () => {
+      await users().create(newUser());
+
+      await expect(users().findUnique({ id: undefined as unknown as string })).rejects.toBeInstanceOf(DatabaseProblem);
+      expect(mockLog.error).toHaveBeenCalledTimes(1);
+      expect(mockLog.error).toHaveBeenCalledWith(new TypeError('Incomplete unique key'));
     });
   });
 
   describe('findUniqueOrThrow', () => {
-    it('returns the entity when one is found', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.findUnique.mockResolvedValueOnce(TEST_IDIR_USER_1);
+    it('returns the row with the key', async () => {
+      const created = await users().create(newUser());
 
-      const result = await repo.findUniqueOrThrow({ where: { id: 'e1' } });
-
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledWith({ where: { id: 'e1' } });
-      expect(result).toStrictEqual(TEST_IDIR_USER_1);
+      expect(await users().findUniqueOrThrow({ id: created.id })).toEqual(created);
     });
 
-    it('throws when no entity is found', async () => {
-      const repo = new TestReadableRepository();
-      prismaTxMock.user.findUnique.mockResolvedValueOnce(null);
-
-      await expect(repo.findUniqueOrThrow({ where: { id: 'e1' } })).rejects.toThrow(
-        '[404] Record Not Found (/problems/not-found)'
-      );
+    it('throws a not found problem when no row has the key', async () => {
+      await expect(users().findUniqueOrThrow({ sub: 'missing' })).rejects.toBeInstanceOf(NotFoundProblem);
     });
   });
 
-  describe('withNotDeleted', () => {
-    it('adds deletedAt:null when soft delete is enabled and includeDeleted is not set', async () => {
-      const repo = new TestReadableRepository(true);
-      prismaTxMock.user.findMany.mockResolvedValueOnce([]);
+  describe('errors', () => {
+    it('turns a database error into a database problem and logs the original', async () => {
+      const result = submissions().findUnique({ id: 'not-a-uuid' });
 
-      await repo.findMany({ where: { id: 'e1' } });
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({
-        where: { id: 'e1', deletedAt: null }
-      });
+      await expect(result).rejects.toBeInstanceOf(DatabaseProblem);
+      await expect(result).rejects.toMatchObject({ status: 500, detail: 'Unhandled database error: 22P02' });
+      expect(mockLog.error).toHaveBeenCalledTimes(1);
+      expect(mockLog.error).toHaveBeenCalledWith(expect.objectContaining({ code: '22P02' }));
     });
+  });
+});
 
-    it('defaults to a where with deletedAt:null when soft delete is enabled and no args are given', async () => {
-      const repo = new TestReadableRepository(true);
-      prismaTxMock.user.findMany.mockResolvedValueOnce([]);
+describe('UniqueWhere', () => {
+  it('accepts the columns of one key', () => {
+    expectTypeOf<{ id: string }>().toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<{ sub: string }>().toExtend<UniqueWhere<'user'>>();
+  });
 
-      await repo.findMany();
+  it('refuses the columns of two keys, any other column and whole rows', () => {
+    expectTypeOf<{ id: string; sub: string }>().not.toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<{ sub: string; email: string }>().not.toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<Row<'user'>>().not.toExtend<UniqueWhere<'user'>>();
+    expectTypeOf<Row<'submission'>>().not.toExtend<UniqueWhere<'submission'>>();
+  });
+});
 
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ where: { deletedAt: null } });
-    });
+describe('whereUnique', () => {
+  const query = { where: vi.fn() };
 
-    it.each(['count', 'findMany', 'findFirst', 'findFirstOrThrow', 'findUnique'] as const)(
-      'passes includeDeleted through to the filterDeleted extension for %s',
-      async (method) => {
-        const repo = new TestReadableRepository(true);
-        const read = repo[method] as (args: unknown, options: { includeDeleted: boolean }) => Promise<unknown>;
+  beforeEach(() => {
+    query.where.mockReturnValue(query);
+  });
 
-        await read.call(repo, { where: { id: 'e1' } }, { includeDeleted: true });
+  it('narrows by every column of the key', () => {
+    whereUnique(query, { a: 1, b: 2 });
 
-        expect(prismaTxMock.user[method]).toHaveBeenCalledWith({ where: { id: 'e1' }, includeDeleted: true });
-      }
-    );
+    expect(query.where).toHaveBeenCalledTimes(2);
+    expect(query.where).toHaveBeenCalledWith('a', '=', 1);
+    expect(query.where).toHaveBeenCalledWith('b', '=', 2);
+  });
 
-    it('passes includeDeleted through when no args are given', async () => {
-      const repo = new TestReadableRepository(true);
-
-      await repo.findMany(undefined, { includeDeleted: true });
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ includeDeleted: true });
-    });
-
-    it('passes includeDeleted through when soft delete is disabled', async () => {
-      // The extension filters every model with deletedAt, regardless of this repository setting.
-      const repo = new TestReadableRepository(false);
-
-      await repo.findMany({ where: { id: 'e1' } }, { includeDeleted: true });
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ where: { id: 'e1' }, includeDeleted: true });
-    });
-
-    it('does not add deletedAt:null when soft delete is disabled', async () => {
-      const repo = new TestReadableRepository(false);
-      prismaTxMock.user.findMany.mockResolvedValueOnce([]);
-
-      await repo.findMany({ where: { id: 'e1' } });
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ where: { id: 'e1' } });
-    });
+  it.each([{}, { a: 1, b: undefined }])('throws for the incomplete key %o', (key) => {
+    expect(() => whereUnique(query, key)).toThrow(new TypeError('Incomplete unique key'));
   });
 });

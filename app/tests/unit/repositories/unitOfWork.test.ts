@@ -1,186 +1,246 @@
-import { Prisma } from '#src/db/generated/client/client';
+import { PostgresDriver, sql } from 'kysely';
 
-import { prismaTxMock } from '#tests/__mocks__/prismaMock';
-import prisma from '#src/db/database';
-import { unitOfWork } from '#src/db/unitOfWork';
+import { useTestDatabase } from '#tests/helpers/testDatabase';
+import { newUser } from '#tests/helpers/rows';
+import { UnitOfWork } from '#src/db/unitOfWork';
+import { UserRepository } from '#src/repositories/index';
 import { requestContext } from '#src/types/context';
 import { SYSTEM_ID } from '#src/utils/constants';
 
-// Mock requestContext to control the AsyncLocalStorage output during tests
-vi.mock('#src/types/context', () => ({
-  requestContext: {
-    getStore: vi.fn()
-  }
-}));
+import type { TransactionClient } from '#src/db/client';
+
+const database = useTestDatabase();
+
+const unitOfWork = () => new UnitOfWork(database.db);
+
+const show = async (tx: TransactionClient, setting: 'statement_timeout' | 'transaction_isolation') =>
+  (await sql<{ value: string }>`SELECT current_setting(${setting}) AS value`.execute(tx)).rows[0]?.value;
+
+const deletedBy = async () =>
+  (
+    await sql<{ updated_by_username: string | null }>`
+      SELECT updated_by_username FROM audit.logged_actions WHERE action = 'DELETE'`.execute(database.raw)
+  ).rows.map((row) => row.updated_by_username);
 
 describe('UnitOfWork', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    // Intercept Prisma's $transaction to immediately execute the callback with our transaction mock
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => {
-      return callback(prismaTxMock);
-    });
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('execute', () => {
-    const allRepositories = ['identityProvider', 'submission', 'user'] as const;
+    it('commits the writes of the repositories and returns the result', async () => {
+      const data = newUser();
 
-    it('invokes the callback with a RepositoryProvider and the transaction mock', async () => {
-      const result = await unitOfWork.execute(async (repos, tx) => {
-        expect(tx).toBe(prismaTxMock);
-        expect(repos).toBeDefined();
-        return 'success';
-      });
+      const result = await unitOfWork().execute(async ({ user }) => user.create(data));
 
-      expect(result).toBe('success');
-      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(result).toMatchObject({ id: data.id });
+      expect(await new UserRepository(database.db, 'other').findById(data.id)).toEqual(result);
     });
 
-    it.each(allRepositories)('lazy loads and caches the %s repository', async (repoName) => {
-      await unitOfWork.execute(async (repos) => {
-        // Access the repository via the getter
-        const repoInstance1 = repos[repoName];
+    it('rolls back every write when the callback throws', async () => {
+      const data = newUser();
+      const error = new Error('fails');
 
-        // Access it a second time to trigger the cache
-        const repoInstance2 = repos[repoName];
-
-        // Assert it instantiated successfully
-        expect(repoInstance1).toBeDefined();
-        expect(typeof repoInstance1).toBe('object');
-
-        // Assert the exact same object reference is returned (caching works)
-        expect(repoInstance1).toBe(repoInstance2);
+      const result = unitOfWork().execute(async ({ identityProvider, user }) => {
+        await identityProvider.create({ idp: 'idir' });
+        await user.create({ ...data, idp: 'idir' });
+        throw error;
       });
+
+      await expect(result).rejects.toBe(error);
+      expect(await new UserRepository(database.db, 'other').findById(data.id)).toBeNull();
     });
 
-    it('passes default transaction options to Prisma', async () => {
-      await unitOfWork.execute(async () => 'test');
+    it('gives each repository once, bound to the transaction it passes', async () => {
+      const data = newUser();
 
-      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
-        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-        maxWait: 2000,
-        timeout: 10000
+      await unitOfWork().execute(async (repos, tx) => {
+        expect(repos.user).toBe(repos.user);
+        await repos.user.create(data);
+        const { rows } = await sql`SELECT id FROM app."user" WHERE id = ${data.id}`.execute(tx);
+        expect(rows).toHaveLength(1);
       });
     });
 
-    it('passes custom transaction options to Prisma', async () => {
-      const customOpts = {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        maxWait: 5000,
-        timeout: 20000
-      };
+    it('stamps writes with the principal it is given', async () => {
+      const result = await unitOfWork().execute(async ({ user }) => user.create(newUser()), {}, 'given');
 
-      await unitOfWork.execute(async () => 'test', customOpts);
-
-      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), customOpts);
+      expect(result.createdBy).toBe('given');
     });
 
-    it('uses the requestContext principal if none is provided', async () => {
-      vi.mocked(requestContext.getStore).mockReturnValue({ principal: 'context-user' } as never);
+    it('stamps writes with the principal of the request when given none', async () => {
+      const result = await requestContext.run({ principal: 'requester' }, () =>
+        unitOfWork().execute(async ({ user }) => user.create(newUser()))
+      );
 
-      await unitOfWork.execute(async (repos) => {
-        expect(repos.user).toBeDefined();
-      });
-
-      expect(requestContext.getStore).toHaveBeenCalledTimes(1);
+      expect(result.createdBy).toBe('requester');
     });
 
-    it('falls back to SYSTEM_ID if no principal or context is available', async () => {
-      vi.mocked(requestContext.getStore).mockReturnValue(undefined);
+    it('stamps writes with the system user when there is no request', async () => {
+      const result = await unitOfWork().execute(async ({ user }) => user.create(newUser()));
 
-      await unitOfWork.execute(async (repos) => {
-        expect(repos.user).toBeDefined();
+      expect(result.createdBy).toBe(SYSTEM_ID);
+    });
+
+    it('credits deletes in the audit log to the principal', async () => {
+      const { id } = await new UserRepository(database.db, 'creator').create(newUser());
+
+      await unitOfWork().execute(async ({ user }) => user.delete({ id }), {}, 'deleter');
+
+      expect(await deletedBy()).toEqual(['deleter']);
+    });
+
+    it('reads committed data and stops statements after 10 seconds unless told otherwise', async () => {
+      await unitOfWork().execute(async (_, tx) => {
+        expect(await show(tx, 'transaction_isolation')).toBe('read committed');
+        expect(await show(tx, 'statement_timeout')).toBe('10s');
+      });
+    });
+
+    it('uses the isolation level and timeout it is given', async () => {
+      await unitOfWork().execute(
+        async (_, tx) => {
+          expect(await show(tx, 'transaction_isolation')).toBe('serializable');
+          expect(await show(tx, 'statement_timeout')).toBe('2500ms');
+        },
+        { isolationLevel: 'serializable', timeout: 2500 }
+      );
+    });
+
+    it('rolls back work that takes longer than the timeout', async () => {
+      const data = newUser();
+
+      const result = unitOfWork().execute(
+        async ({ user }) => {
+          await user.create(data);
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        },
+        { timeout: 100 }
+      );
+
+      await expect(result).rejects.toThrow('Transaction took longer than 100ms');
+      expect(await new UserRepository(database.db, 'other').findById(data.id)).toBeNull();
+    });
+  });
+
+  describe('work that is still going when the transaction rolls back', () => {
+    // Resolves just after a rollback is sent, while it is still in progress
+    const rollingBack = () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const rollback = PostgresDriver.prototype.rollbackTransaction;
+      vi.spyOn(PostgresDriver.prototype, 'rollbackTransaction').mockImplementation(function (
+        this: PostgresDriver,
+        connection
+      ) {
+        setImmediate(resolve);
+        return rollback.call(this, connection);
+      });
+      return promise;
+    };
+
+    const savedUsers = () =>
+      new UserRepository(database.db, 'other').count((query) => query.where('id', '!=', SYSTEM_ID));
+
+    it('saves nothing after a query that was running at the deadline', async () => {
+      let late: Promise<unknown> | undefined;
+
+      const result = unitOfWork().execute(
+        async ({ user }, tx) => {
+          await sql`SELECT pg_sleep(0.3)`.execute(tx);
+          late = user.create(newUser());
+          await late;
+        },
+        { timeout: 100 }
+      );
+
+      await expect(result).rejects.toThrow('Transaction took longer than 100ms');
+      await expect(late).rejects.toMatchObject({ status: 500 });
+      expect(await savedUsers()).toBe(0);
+    });
+
+    it('saves nothing when no query was running at the deadline', async () => {
+      const rollbackSent = rollingBack();
+      let late: Promise<unknown> | undefined;
+
+      const result = unitOfWork().execute(
+        async ({ user }) => {
+          await rollbackSent;
+          late = user.create(newUser());
+          await late;
+        },
+        { timeout: 100 }
+      );
+
+      await expect(result).rejects.toThrow('Transaction took longer than 100ms');
+      await expect(late).rejects.toMatchObject({ status: 500 });
+      expect(await savedUsers()).toBe(0);
+    });
+
+    it('saves nothing when one of several parallel tasks fails', async () => {
+      const rollbackSent = rollingBack();
+      const error = new Error('fails');
+      let late: Promise<unknown> | undefined;
+
+      const result = unitOfWork().execute(async ({ user }) => {
+        late = rollbackSent.then(() => user.create(newUser()));
+        await Promise.all([late, Promise.reject(error)]);
       });
 
-      expect(requestContext.getStore).toHaveBeenCalledTimes(1);
+      await expect(result).rejects.toBe(error);
+      await expect(late).rejects.toMatchObject({ status: 500 });
+      expect(await savedUsers()).toBe(0);
+    });
+
+    it('lets the next transaction use the connection', async () => {
+      const failed = unitOfWork().execute(async () => Promise.reject(new Error('fails')));
+      await expect(failed).rejects.toThrow('fails');
+
+      await unitOfWork().execute(async ({ user }) => user.create(newUser()));
+
+      expect(await savedUsers()).toBe(1);
+    });
+  });
+
+  describe('executeRaw', () => {
+    it('passes the transaction and the principal it is given', async () => {
+      await unitOfWork().executeRaw(
+        async (tx, principal) => {
+          expect(principal).toBe('given');
+          expect(await show(tx, 'transaction_isolation')).toBe('repeatable read');
+        },
+        { isolationLevel: 'repeatable read' },
+        'given'
+      );
+    });
+
+    it('passes the principal of the request when given none', async () => {
+      const principal = await requestContext.run({ principal: 'requester' }, () =>
+        unitOfWork().executeRaw(async (_, principal) => principal)
+      );
+
+      expect(principal).toBe('requester');
+    });
+
+    it('passes the system user when there is no request', async () => {
+      expect(await unitOfWork().executeRaw(async (_, principal) => principal)).toBe(SYSTEM_ID);
     });
   });
 
   describe('read', () => {
     it('runs the callback without a transaction and returns its result', async () => {
-      const result = await unitOfWork.read(async (repos) => {
-        expect(repos.user).toBeDefined();
-        return 'read-success';
-      });
+      const created = await new UserRepository(database.db, 'creator').create(newUser());
+      const transaction = vi.spyOn(database.db, 'transaction');
 
-      expect(result).toBe('read-success');
-      expect(prisma.$transaction).toHaveBeenCalledTimes(0);
-    });
+      const result = await unitOfWork().read(async ({ user }) => user.findById(created.id));
 
-    it('binds repositories to the base client', async () => {
-      vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
-
-      await unitOfWork.read(async ({ user }) => await user.findUnique({ where: { id: 'user-id' } }));
-
-      expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 'user-id' } });
-      expect(prismaTxMock.user.findUnique).toHaveBeenCalledTimes(0);
+      expect(result).toEqual(created);
+      expect(transaction).toHaveBeenCalledTimes(0);
     });
 
     it('propagates errors from the callback', async () => {
-      const error = new Error('read failed');
+      const error = new Error('fails');
 
-      await expect(unitOfWork.read(async () => Promise.reject(error))).rejects.toThrow(error);
-    });
-  });
-
-  describe('executeRaw', () => {
-    it('invokes the callback with the raw transaction client and principal', async () => {
-      const callback = vi.fn(async () => 'raw-success');
-
-      const result = await unitOfWork.executeRaw(callback, {}, 'custom-principal');
-
-      expect(result).toBe('raw-success');
-      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledWith(prismaTxMock, 'custom-principal');
-    });
-
-    it('prefers an explicit principal over the requestContext principal', async () => {
-      vi.mocked(requestContext.getStore).mockReturnValue({ principal: 'context-user' } as never);
-      const callback = vi.fn(async () => undefined);
-
-      await unitOfWork.executeRaw(callback, {}, 'custom-principal');
-
-      expect(callback).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledWith(prismaTxMock, 'custom-principal');
-    });
-
-    it('uses the requestContext principal if none is provided', async () => {
-      vi.mocked(requestContext.getStore).mockReturnValue({ principal: 'context-user' } as never);
-      const callback = vi.fn(async () => undefined);
-
-      await unitOfWork.executeRaw(callback);
-
-      expect(requestContext.getStore).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledWith(prismaTxMock, 'context-user');
-    });
-
-    it('falls back to SYSTEM_ID if no principal or context is available', async () => {
-      vi.mocked(requestContext.getStore).mockReturnValue(undefined);
-      const callback = vi.fn(async () => undefined);
-
-      await unitOfWork.executeRaw(callback);
-
-      expect(requestContext.getStore).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledTimes(1);
-      expect(callback).toHaveBeenCalledWith(prismaTxMock, SYSTEM_ID);
-    });
-
-    it('passes custom transaction options to Prisma', async () => {
-      const customOpts = {
-        isolationLevel: Prisma.TransactionIsolationLevel.ReadUncommitted,
-        maxWait: 1000,
-        timeout: 5000
-      };
-
-      await unitOfWork.executeRaw(async () => 'test', customOpts);
-
-      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), customOpts);
+      await expect(unitOfWork().read(async () => Promise.reject(error))).rejects.toBe(error);
     });
   });
 });
