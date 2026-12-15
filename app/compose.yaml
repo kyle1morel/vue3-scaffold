@@ -1,4 +1,5 @@
 # Local Postgres for development. Run `docker compose up -d` from app/; Compose reads app/.env for the values below.
+# `docker compose --profile app up -d --build` also builds the container image, migrates and serves it on port 8080.
 services:
   db:
     image: docker.io/postgres:18.6-alpine
@@ -7,9 +8,42 @@ services:
       POSTGRES_USER: ${SERVER_DB_USERNAME:-app}
       POSTGRES_PASSWORD: ${SERVER_DB_PASSWORD:?Set SERVER_DB_PASSWORD in app/.env}
     ports:
-      - ${SERVER_DB_PORT:-5432}:5432
+      # DOCKER_DB_PORT moves it off a port another Postgres holds, without moving the app's own connection
+      - ${DOCKER_DB_PORT:-${SERVER_DB_PORT:-5432}}:5432
     volumes:
       - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 2s
+      retries: 15
+
+  migrate: &app
+    profiles: [app]
+    image: vue3-scaffold:local
+    build:
+      context: ..
+    # The image leaves out .env, so pass it in; the app falls back to its .env.default for anything it doesn't set
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SERVER_DB_HOST: db
+      SERVER_DB_PORT: 5432
+      SERVER_PORT: 8080
+    command: ['./migrate.ts', 'latest']
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app
+    command: ['./server.ts']
+    ports:
+      - 8080:8080
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   db-data:
