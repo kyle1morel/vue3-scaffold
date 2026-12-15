@@ -150,7 +150,7 @@ export function errorHandler(
     err.send(req, res);
   } else {
     // Express's body and file errors carry a status. Their messages are never sent, since errors from other
-    // code can hold Prisma or internal detail; the client gets only the standard text for the status.
+    // code can hold database or internal detail; the client gets only the standard text for the status.
     const { status } = err as Error & { status?: unknown };
     const code = typeof status === 'number' && status >= 400 && status < 600 && STATUS_CODES[status] ? status : 500;
 

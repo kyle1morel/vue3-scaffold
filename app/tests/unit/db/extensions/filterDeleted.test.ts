@@ -1,17 +1,14 @@
-import { Prisma } from '#src/db/generated/client/client';
-
 import { captureExtension } from './captureExtension.ts';
 import filterDeletedTransform from '#src/db/extensions/filterDeleted';
 
+// Only user and identity_provider have relations, so they stand in as soft deleted models to exercise relation walking.
+const { SOFT_DELETED_MODELS } = vi.hoisted(() => ({ SOFT_DELETED_MODELS: ['identity_provider', 'user'] }));
+
+vi.mock('#src/db/softDelete', () => ({
+  isSoftDeleteModel: (modelName: string) => SOFT_DELETED_MODELS.includes(modelName)
+}));
+
 const ext = captureExtension(filterDeletedTransform);
-
-// Naming convention: `{Model[0].toUpperCase()}{model.slice(1)}ScalarFieldEnum` (Prisma's generated export name).
-const scalarFieldEnums = Prisma as unknown as Record<string, Record<string, string> | undefined>;
-
-const SOFT_DELETED_MODELS = Object.values(Prisma.ModelName).filter((name) => {
-  const fieldEnum = scalarFieldEnums[`${name[0].toUpperCase()}${name.slice(1)}ScalarFieldEnum`];
-  return fieldEnum !== undefined && 'deletedAt' in fieldEnum;
-});
 
 const EXCLUDED_OPERATIONS = ['create', 'createMany', 'createManyAndReturn'];
 
@@ -26,9 +23,18 @@ describe('filterDeleted extension', () => {
     expect(typeof ext.query.$allModels.$allOperations).toBe('function');
   });
 
-  it('detects soft deleted models', () => {
-    // Guards the it.each below, which would silently generate zero tests if detection broke
-    expect(SOFT_DELETED_MODELS).toEqual(expect.arrayContaining(['identity_provider', 'user']));
+  it('leaves models that are not soft deleted unfiltered', async () => {
+    const query = vi.fn().mockResolvedValue('ok');
+
+    await ext.query.$allModels.$allOperations({
+      model: 'submission',
+      operation: 'findMany',
+      args: { where: { id: 'a' } },
+      query
+    });
+
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledWith({ where: { id: 'a' } });
   });
 
   describe('soft-delete filtering on find operations', () => {
@@ -190,6 +196,24 @@ describe('filterDeleted extension', () => {
 
       expect(query).toHaveBeenCalledWith({ where: { id: 'a' } });
     });
+
+    // Hard deletes rely on this to reach rows that are already soft deleted.
+    it.each(['delete', 'deleteMany'])(
+      'bypasses soft-delete filter for %s when includeDeleted is true',
+      async (operation) => {
+        const query = vi.fn().mockResolvedValue('ok');
+
+        await ext.query.$allModels.$allOperations({
+          model: 'user',
+          operation,
+          args: { where: { id: 'a' }, includeDeleted: true },
+          query
+        });
+
+        expect(query).toHaveBeenCalledTimes(1);
+        expect(query).toHaveBeenCalledWith({ where: { id: 'a' } });
+      }
+    );
 
     it('removes includeDeleted from args before passing to query', async () => {
       const query = vi.fn().mockResolvedValue('ok');

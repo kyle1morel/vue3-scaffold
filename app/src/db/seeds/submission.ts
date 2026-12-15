@@ -1,5 +1,5 @@
 import '#src/env';
-import prisma from '#src/db/database';
+import { db } from '#src/db/database';
 import { getLogger } from '#src/utils/log';
 
 /**
@@ -38,11 +38,16 @@ const submissions = Array.from({ length: SEED_COUNT }, (_, i) => {
 });
 
 try {
-  const { count } = await prisma.submission.createMany({ data: submissions, skipDuplicates: true });
+  const { numInsertedOrUpdatedRows } = await db
+    .insertInto('submission')
+    .values(submissions)
+    .onConflict((conflict) => conflict.doNothing())
+    .executeTakeFirstOrThrow();
+  const count = Number(numInsertedOrUpdatedRows);
   log.info(`Seeded ${count} submissions, ${SEED_COUNT - count} already existed`);
 } catch (error) {
   log.error(error);
   process.exitCode = 1;
 } finally {
-  await prisma.$disconnect();
+  await db.destroy();
 }

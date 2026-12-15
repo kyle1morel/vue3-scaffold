@@ -325,4 +325,14 @@ describe('UserRepository', () => {
       });
     });
   });
+
+  describe('delete', () => {
+    it('hard deletes, as users are not soft deleted', async () => {
+      await makeRepo().delete({ id: 'user-1' });
+
+      expect(prismaTxMock.user.delete).toHaveBeenCalledTimes(1);
+      expect(prismaTxMock.user.delete).toHaveBeenCalledWith({ where: { id: 'user-1' }, includeDeleted: true });
+      expect(prismaTxMock.user.update).not.toHaveBeenCalled();
+    });
+  });
 });

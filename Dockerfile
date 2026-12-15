@@ -27,13 +27,7 @@ ENV NPM_CONFIG_FUND=false NPM_CONFIG_UPDATE_NOTIFIER=false
 WORKDIR ${APP_ROOT}
 COPY app/ ./
 
-# `npm ci` runs `prisma generate` (postinstall), whose zod and relations generators
-# (prisma-zod-generator, and relationsGenerator.ts under src/db/generators/) need
-# dev-only deps (prisma-zod-generator, @prisma/generator-helper, prettier) and
-# the full src/ tree to run. Install everything, then prune back to
-# production-only node_modules for the final image.
-RUN npm ci && \
-    npm prune --omit=dev
+RUN npm ci --omit=dev
 
 # Create minimal user and group files for the final image
 RUN echo "appuser:x:${APP_UID}:${APP_UID}:appuser:/:/sbin/nologin" > /etc/passwd_min && \
@@ -41,7 +35,6 @@ RUN echo "appuser:x:${APP_UID}:${APP_UID}:appuser:/:/sbin/nologin" > /etc/passwd
 
 # Check node dynamic dependencies
 # RUN ldd /usr/local/bin/node
-# RUN ldd node_modules/@prisma/engines/*.node
 
 #
 # Stage 3: Final Distroless Image
@@ -74,9 +67,8 @@ COPY --chown=0:0 app/package.json app/.env.default app/server.ts app/app.ts app/
 COPY --chown=0:0 app/config ./config
 COPY --chown=0:0 app/src ./src
 
-# Copy production dependencies and generated Prisma code (gitignored, so absent from app/src)
+# Copy production dependencies
 COPY --from=prod-deps --chown=0:0 ${APP_ROOT}/node_modules ./node_modules
-COPY --from=prod-deps --chown=0:0 ${APP_ROOT}/src/db/generated ./src/db/generated
 
 # Copy compiled frontend
 COPY --from=frontend-build --chown=0:0 ${APP_ROOT}/dist ./dist

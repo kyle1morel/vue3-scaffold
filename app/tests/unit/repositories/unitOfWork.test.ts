@@ -38,6 +38,19 @@ describe('UnitOfWork', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
+    it('sets the audit principal for the transaction before running the callback', async () => {
+      const callback = vi.fn(async () => undefined);
+
+      await unitOfWork.execute(callback, {}, 'custom-principal');
+
+      expect(prismaTxMock.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prismaTxMock.$executeRaw).toHaveBeenCalledWith(
+        ["SELECT set_config('audit.principal', ", ', true)'],
+        'custom-principal'
+      );
+      expect(prismaTxMock.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(callback.mock.invocationCallOrder[0]);
+    });
+
     it.each(allRepositories)('lazy loads and caches the %s repository', async (repoName) => {
       await unitOfWork.execute(async (repos) => {
         // Access the repository via the getter
@@ -136,6 +149,19 @@ describe('UnitOfWork', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(callback).toHaveBeenCalledTimes(1);
       expect(callback).toHaveBeenCalledWith(prismaTxMock, 'custom-principal');
+    });
+
+    it('sets the audit principal for the transaction before running the callback', async () => {
+      const callback = vi.fn(async () => undefined);
+
+      await unitOfWork.executeRaw(callback, {}, 'custom-principal');
+
+      expect(prismaTxMock.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prismaTxMock.$executeRaw).toHaveBeenCalledWith(
+        ["SELECT set_config('audit.principal', ", ', true)'],
+        'custom-principal'
+      );
+      expect(prismaTxMock.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(callback.mock.invocationCallOrder[0]);
     });
 
     it('prefers an explicit principal over the requestContext principal', async () => {

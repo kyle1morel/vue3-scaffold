@@ -1,17 +1,19 @@
-import { Prisma } from '#prismaClient';
+import { sql } from 'kysely';
 
-import prisma from '#src/db/database';
+import { db } from '#src/db/database';
+import { finishWithin, startWithin } from '#src/db/utils/deadlines';
 import { IdentityProviderRepository, SubmissionRepository, UserRepository } from '#src/repositories/index';
 import { requestContext } from '#src/types/context';
 import { SYSTEM_ID } from '#src/utils/constants';
 
-import type { PrismaClientType, PrismaTransactionClient } from '#src/db/database';
+import type { IsolationLevel } from 'kysely';
+import type { Database, TableName, TransactionClient } from '#src/db/database';
 import type { ReadableRepository, WritableRepository } from '#src/repositories/index';
 
 /**
  * Collection of repositories available within a unit-of-work scope.
  *
- * All repositories share the same Prisma transaction client, ensuring
+ * All repositories share the same Kysely transaction, ensuring
  * that database operations participate in the same transaction boundary.
  */
 export interface Repositories {
@@ -20,7 +22,7 @@ export interface Repositories {
   user: UserRepository;
 }
 
-type WriteMethod = Exclude<keyof WritableRepository<unknown>, keyof ReadableRepository<unknown>>;
+type WriteMethod = Exclude<keyof WritableRepository<TableName>, keyof ReadableRepository<TableName>>;
 
 /**
  * The repositories with their write methods removed, as supplied by `read`.
@@ -35,17 +37,17 @@ export type ReadOnlyRepositories = { [K in keyof Repositories]: Omit<Repositorie
  * principal context.
  */
 class RepositoryProvider implements Repositories {
-  private readonly tx: PrismaTransactionClient;
+  private readonly db: Database;
   private readonly principal: string;
 
   private readonly repositories = new Map<string, object>();
 
   /**
-   * @param tx - The transaction client, or the base client when there is no transaction.
+   * @param db - The transaction, or the base client when there is no transaction.
    * @param principal - The principal stamped on writes.
    */
-  constructor(tx: PrismaTransactionClient, principal: string) {
-    this.tx = tx;
+  constructor(db: Database, principal: string) {
+    this.db = db;
     this.principal = principal;
   }
 
@@ -54,15 +56,15 @@ class RepositoryProvider implements Repositories {
   //--------------------------------------------------------------------------
 
   get identityProvider(): IdentityProviderRepository {
-    return this.getOrCreate('identityProvider', () => new IdentityProviderRepository(this.tx, this.principal));
+    return this.getOrCreate('identityProvider', () => new IdentityProviderRepository(this.db, this.principal));
   }
 
   get submission(): SubmissionRepository {
-    return this.getOrCreate('submission', () => new SubmissionRepository(this.tx, this.principal));
+    return this.getOrCreate('submission', () => new SubmissionRepository(this.db, this.principal));
   }
 
   get user(): UserRepository {
-    return this.getOrCreate('user', () => new UserRepository(this.tx, this.principal));
+    return this.getOrCreate('user', () => new UserRepository(this.db, this.principal));
   }
 
   //--------------------------------------------------------------------------
@@ -91,8 +93,10 @@ class RepositoryProvider implements Repositories {
  * Transaction execution options.
  */
 interface TxOpts {
-  isolationLevel?: Prisma.TransactionIsolationLevel;
+  isolationLevel?: IsolationLevel;
+  /** Milliseconds to wait for a connection before giving up. */
   maxWait?: number;
+  /** Milliseconds the transaction may run before it is rolled back. */
   timeout?: number;
 }
 
@@ -105,10 +109,10 @@ interface TxOpts {
  * transaction.
  */
 class UnitOfWork {
-  private readonly prisma: PrismaClientType;
+  private readonly db: Database;
 
-  constructor(prisma: PrismaClientType) {
-    this.prisma = prisma;
+  constructor(db: Database) {
+    this.db = db;
   }
 
   /**
@@ -124,19 +128,11 @@ class UnitOfWork {
    * @returns Result returned by the callback.
    */
   async execute<T>(
-    fn: (repos: RepositoryProvider, tx: PrismaTransactionClient) => Promise<T>,
+    fn: (repos: RepositoryProvider, tx: TransactionClient) => Promise<T>,
     opts: TxOpts = {},
     principal?: string
   ): Promise<T> {
-    const { isolationLevel = Prisma.TransactionIsolationLevel.ReadCommitted, maxWait = 2000, timeout = 10000 } = opts;
-    const txPrincipal = principal ?? requestContext.getStore()?.principal ?? SYSTEM_ID;
-
-    return this.prisma.$transaction(
-      async (tx) => {
-        return fn(new RepositoryProvider(tx, txPrincipal), tx);
-      },
-      { isolationLevel, maxWait, timeout }
-    );
+    return this.transaction((tx, txPrincipal) => fn(new RepositoryProvider(tx, txPrincipal), tx), opts, principal);
   }
 
   /**
@@ -154,51 +150,68 @@ class UnitOfWork {
     // Reads never stamp the principal; it is resolved only because repositories take one.
     const principal = requestContext.getStore()?.principal ?? SYSTEM_ID;
 
-    return fn(new RepositoryProvider(this.prisma, principal));
+    return fn(new RepositoryProvider(this.db, principal));
   }
 
   /**
-   * Executes a function within a Prisma transaction and exposes the raw transaction client.
+   * Executes a function within a Kysely transaction and exposes the raw transaction client.
    *
    * This is an escape hatch from the Unit of Work abstraction. Unlike `execute`,
    * this method does NOT provide repositories and instead exposes the underlying
-   * Prisma transaction client directly.
+   * Kysely transaction directly.
    *
    * IMPORTANT:
    * This method should be avoided when possible.
    * Prefer `execute()` with RepositoryProvider to ensure:
    * - consistent data access patterns
-   * - reduced coupling to Prisma
+   * - reduced coupling to Kysely
    * - better testability and maintainability
    *
    * Use this only when:
    * - repository abstractions are insufficient or overly restrictive
-   * - performing bulk operations or raw queries (`$queryRaw`, `$executeRaw`)
-   * - leveraging Prisma transaction capabilities not exposed via repositories
+   * - performing bulk operations or raw queries (``sql`...` ``)
+   * - leveraging Kysely features not exposed via repositories
    *
    * The raw client does not stamp audit fields. Writes must set `createdBy`/`updatedBy`
    * to the supplied principal themselves, or audit rows credit whoever last updated the row.
    * @typeParam T - Result type returned by the callback.
-   * @param fn - Transactional work receiving the raw Prisma transaction client and the principal.
+   * @param fn - Transactional work receiving the Kysely transaction and the principal.
    * @param opts - Transaction configuration options.
    * @param principal - Optional override of the principal of the unit of work.
    * @returns Result returned by the callback.
    */
   async executeRaw<T>(
-    fn: (tx: PrismaTransactionClient, principal: string) => Promise<T>,
+    fn: (tx: TransactionClient, principal: string) => Promise<T>,
     opts: TxOpts = {},
     principal?: string
   ): Promise<T> {
-    const { isolationLevel = Prisma.TransactionIsolationLevel.ReadCommitted, maxWait = 2000, timeout = 10000 } = opts;
+    return this.transaction(fn, opts, principal);
+  }
+
+  private async transaction<T>(
+    fn: (tx: TransactionClient, principal: string) => Promise<T>,
+    opts: TxOpts,
+    principal?: string
+  ): Promise<T> {
+    const { isolationLevel = 'read committed', maxWait = 2000, timeout = 10000 } = opts;
     const txPrincipal = principal ?? requestContext.getStore()?.principal ?? SYSTEM_ID;
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        return fn(tx, txPrincipal);
-      },
-      { isolationLevel, maxWait, timeout }
+    return startWithin(maxWait, (started) =>
+      this.db
+        .transaction()
+        .setIsolationLevel(isolationLevel)
+        .execute(async (tx) => {
+          started();
+          // Both are local to the transaction, so they can't leak to the next user of the pooled connection.
+          // The audit trigger credits deletes to the principal, as a deleted row can't carry who deleted it.
+          // The statement timeout stops a query that is still running at the deadline, so the rollback needn't wait.
+          await sql`
+            SELECT set_config('audit.principal', ${txPrincipal}, true),
+              set_config('statement_timeout', ${String(timeout)}, true)`.execute(tx);
+          return finishWithin(timeout, fn(tx, txPrincipal));
+        })
     );
   }
 }
 
-export const unitOfWork = new UnitOfWork(prisma);
+export const unitOfWork = new UnitOfWork(db);

@@ -17,6 +17,7 @@ describe('SubmissionRepository', () => {
     await repo.delete({ id: 'submission-1' });
 
     expect(prismaTxMock.submission.delete).not.toHaveBeenCalled();
+    expect(prismaTxMock.submission.update).toHaveBeenCalledTimes(1);
     expect(prismaTxMock.submission.update).toHaveBeenCalledWith({
       where: { id: 'submission-1' },
       data: expect.objectContaining({ deletedAt: expect.any(Date), deletedBy: 'principal-id' })

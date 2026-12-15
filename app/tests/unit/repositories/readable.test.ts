@@ -19,8 +19,8 @@ beforeEach(() => {
 
 // Tiny concrete subclass exposing the protected constructor over a real (deep-mocked) delegate.
 class TestReadableRepository extends ReadableRepository<PrismaTransactionClient['user']> {
-  constructor(softDeleteEnabled = false) {
-    super(prismaTxMock.user, softDeleteEnabled);
+  constructor() {
+    super(prismaTxMock.user);
   }
 }
 
@@ -144,62 +144,36 @@ describe('ReadableRepository', () => {
     });
   });
 
-  describe('withNotDeleted', () => {
-    it('adds deletedAt:null when soft delete is enabled and includeDeleted is not set', async () => {
-      const repo = new TestReadableRepository(true);
-      prismaTxMock.user.findMany.mockResolvedValueOnce([]);
-
-      await repo.findMany({ where: { id: 'e1' } });
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({
-        where: { id: 'e1', deletedAt: null }
-      });
-    });
-
-    it('defaults to a where with deletedAt:null when soft delete is enabled and no args are given', async () => {
-      const repo = new TestReadableRepository(true);
-      prismaTxMock.user.findMany.mockResolvedValueOnce([]);
-
-      await repo.findMany();
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ where: { deletedAt: null } });
-    });
-
+  describe('includeDeleted', () => {
     it.each(['count', 'findMany', 'findFirst', 'findFirstOrThrow', 'findUnique'] as const)(
       'passes includeDeleted through to the filterDeleted extension for %s',
       async (method) => {
-        const repo = new TestReadableRepository(true);
+        const repo = new TestReadableRepository();
         const read = repo[method] as (args: unknown, options: { includeDeleted: boolean }) => Promise<unknown>;
 
         await read.call(repo, { where: { id: 'e1' } }, { includeDeleted: true });
 
+        expect(prismaTxMock.user[method]).toHaveBeenCalledTimes(1);
         expect(prismaTxMock.user[method]).toHaveBeenCalledWith({ where: { id: 'e1' }, includeDeleted: true });
       }
     );
 
     it('passes includeDeleted through when no args are given', async () => {
-      const repo = new TestReadableRepository(true);
+      const repo = new TestReadableRepository();
 
       await repo.findMany(undefined, { includeDeleted: true });
 
+      expect(prismaTxMock.user.findMany).toHaveBeenCalledTimes(1);
       expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ includeDeleted: true });
     });
 
-    it('passes includeDeleted through when soft delete is disabled', async () => {
-      // The extension filters every model with deletedAt, regardless of this repository setting.
-      const repo = new TestReadableRepository(false);
-
-      await repo.findMany({ where: { id: 'e1' } }, { includeDeleted: true });
-
-      expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ where: { id: 'e1' }, includeDeleted: true });
-    });
-
-    it('does not add deletedAt:null when soft delete is disabled', async () => {
-      const repo = new TestReadableRepository(false);
+    it('leaves the deleted filter to the filterDeleted extension when includeDeleted is not set', async () => {
+      const repo = new TestReadableRepository();
       prismaTxMock.user.findMany.mockResolvedValueOnce([]);
 
       await repo.findMany({ where: { id: 'e1' } });
 
+      expect(prismaTxMock.user.findMany).toHaveBeenCalledTimes(1);
       expect(prismaTxMock.user.findMany).toHaveBeenCalledWith({ where: { id: 'e1' } });
     });
   });

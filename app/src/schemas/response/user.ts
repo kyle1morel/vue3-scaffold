@@ -1,5 +1,4 @@
 import '#src/schemas/openapi';
-import { userModelSchema } from '#prismaZod';
+import { userModelSchema } from '#dbZod';
 
-// search() doesn't include identityProvider - see src/repositories/user.ts.
-export const userSchema = userModelSchema.omit({ identityProvider: true }).openapi('User');
+export const userSchema = userModelSchema.openapi('User');

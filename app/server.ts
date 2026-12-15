@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 
 import '#src/env';
 import app from './app.ts';
-import prisma, { checkDatabaseHealth } from '#src/db/database';
+import { checkDatabaseHealth, db } from '#src/db/database';
 import { getLogger } from '#src/utils/log';
 import { state } from './state.ts';
 
@@ -90,8 +90,8 @@ function cleanup(signal?: NodeJS.Signals): void {
   // Stops new connections and waits for in-flight requests before the database goes away
   server.close(() => {
     log.info('Server shut down');
-    void prisma
-      .$disconnect()
+    void db
+      .destroy()
       .catch((error: unknown) => log.error(error, 'Error disconnecting from the database'))
       .finally(() => {
         if (signal) {

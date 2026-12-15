@@ -1,4 +1,5 @@
-import { Prisma } from '#prismaClient';
+import { NoResultError } from 'kysely';
+import pg from 'pg';
 
 import { Problem } from '#src/utils/index';
 
@@ -60,31 +61,36 @@ export class NotFoundProblem extends Problem {
 }
 
 /**
- * Translates a Prisma error into a Problem the API can return.
- * @param error - The error thrown by Prisma Client.
+ * Reads the columns from the detail of a Postgres constraint error, such as `Key (first_name)=(x) already exists.`
+ * @param detail - The error's detail.
+ * @returns The columns as field names, or an empty array if the detail names none.
+ */
+function constraintFields(detail = ''): string[] {
+  const columns = /^Key \((.+?)\)=/.exec(detail)?.[1];
+  return columns?.split(', ').map((column) => column.replace(/_(\w)/g, (_, char: string) => char.toUpperCase())) ?? [];
+}
+
+/**
+ * Translates a database error into a Problem the API can return.
+ * @param error - The error thrown by Kysely or the Postgres driver.
  * @returns A Problem for duplicate key, foreign key or not found errors, otherwise a generic database Problem.
  */
-export function mapPrismaError(error: unknown): Problem {
-  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
-    return new DatabaseProblem('Unknown database error');
-  }
+export function mapDatabaseError(error: unknown): Problem {
+  if (error instanceof Problem) return error;
 
+  if (error instanceof NoResultError) return new NotFoundProblem();
+  if (!(error instanceof pg.DatabaseError)) return new DatabaseProblem('Unknown database error');
+
+  /** @see https://www.postgresql.org/docs/current/errcodes-appendix.html */
   switch (error.code) {
-    case 'P2002': {
-      const fields = (error.meta?.target as string[] | undefined) ?? [];
-      return new DuplicateKeyProblem(fields);
-    }
+    case '23505':
+      return new DuplicateKeyProblem(constraintFields(error.detail));
 
-    case 'P2003': {
-      const field = typeof error.meta?.field_name === 'string' ? error.meta.field_name : undefined;
-
-      return new ForeignKeyProblem(field);
-    }
-
-    case 'P2025':
-      return new NotFoundProblem();
+    case '23001': // ON DELETE RESTRICT, since Postgres 18
+    case '23503':
+      return new ForeignKeyProblem(constraintFields(error.detail)[0]);
 
     default:
-      return new DatabaseProblem(`Unhandled Prisma error: ${error.code}`);
+      return new DatabaseProblem(`Unhandled database error: ${error.code}`);
   }
 }
