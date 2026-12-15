@@ -81,6 +81,8 @@ npm run seed # Optional: demo submissions
 npm run dev
 ```
 
+To run the container image instead, `docker compose --profile app up -d --build` from `app/` builds it, migrates the database and serves the app on <http://localhost:8080>. It reads `app/.env` too. If another Postgres already listens on 5432, set `DOCKER_DB_PORT` there to a free port.
+
 ```sh
 cd frontend
 npm i
