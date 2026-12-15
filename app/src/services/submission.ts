@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { unitOfWork } from '#src/db/unitOfWork';
+import { containsPattern } from '#src/db/utils/containsPattern';
 
 import type { Row, RowQuery } from '#src/repositories/index';
 import type { CreateSubmissionRequest, ListSubmissionsQuery, Submission, SubmissionPage } from '#types';
@@ -66,9 +67,9 @@ export const listSubmissionsService = async ({
     search
       ? submissions.where((eb) =>
           eb.or([
-            eb('firstName', 'ilike', `%${search}%`),
-            eb('email', 'ilike', `%${search}%`),
-            eb('city', 'ilike', `%${search}%`)
+            eb('firstName', 'ilike', containsPattern(search)),
+            eb('email', 'ilike', containsPattern(search)),
+            eb('city', 'ilike', containsPattern(search))
           ])
         )
       : submissions;

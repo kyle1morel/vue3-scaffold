@@ -73,6 +73,20 @@ describe('UserRepository', () => {
       }
     );
 
+    it.each(['sub', 'email', 'firstName', 'fullName', 'lastName'] as const)(
+      'matches wildcard characters in a %s as text',
+      async (field) => {
+        const underscore = await users().create(newUser({ [field]: 'jane_doe' }));
+        const percent = await users().create(newUser({ [field]: '100%' }));
+        const backslash = await users().create(newUser({ [field]: String.raw`back\slash` }));
+        await users().create(newUser({ [field]: 'janeXdoe 1000' }));
+
+        expect(ids(await users().search({ [field]: 'jane_doe' }))).toEqual([underscore.id]);
+        expect(ids(await users().search({ [field]: '%' }))).toEqual([percent.id]);
+        expect(ids(await users().search({ [field]: '\\' }))).toEqual([backslash.id]);
+      }
+    );
+
     it.each([true, false])('matches the active status %s', async (active) => {
       const match = await users().create(newUser({ active }));
       await users().create(newUser({ active: !active }));

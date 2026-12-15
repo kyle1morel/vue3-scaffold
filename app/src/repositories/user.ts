@@ -1,4 +1,5 @@
 import { WritableRepository } from './writable.ts';
+import { containsPattern } from '#src/db/utils/containsPattern';
 import { SYSTEM_ID } from '#src/utils/constants';
 
 import type { Database } from '#src/db/client';
@@ -34,11 +35,11 @@ export class UserRepository extends WritableRepository<'user'> {
                 )
               ]
             : []),
-          ...(sub === undefined ? [] : [eb('sub', 'ilike', `%${sub}%`)]),
-          ...(email === undefined ? [] : [eb('email', 'ilike', `%${email}%`)]),
-          ...(firstName === undefined ? [] : [eb('firstName', 'ilike', `%${firstName}%`)]),
-          ...(fullName === undefined ? [] : [eb('fullName', 'ilike', `%${fullName}%`)]),
-          ...(lastName === undefined ? [] : [eb('lastName', 'ilike', `%${lastName}%`)]),
+          ...(sub === undefined ? [] : [eb('sub', 'ilike', containsPattern(sub))]),
+          ...(email === undefined ? [] : [eb('email', 'ilike', containsPattern(email))]),
+          ...(firstName === undefined ? [] : [eb('firstName', 'ilike', containsPattern(firstName))]),
+          ...(fullName === undefined ? [] : [eb('fullName', 'ilike', containsPattern(fullName))]),
+          ...(lastName === undefined ? [] : [eb('lastName', 'ilike', containsPattern(lastName))]),
           ...(active === undefined ? [] : [eb('active', '=', active)])
         ])
       )

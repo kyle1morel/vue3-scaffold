@@ -163,6 +163,17 @@ describe('submission service', () => {
       });
     });
 
+    it('searches for wildcard characters as text', async () => {
+      mockRepos.submission.findMany.mockResolvedValue([]);
+      mockRepos.submission.count.mockResolvedValue(0);
+
+      await listSubmissionsService({ page: 1, pageSize: 10, search: 'jane_doe' });
+
+      const pattern = String.raw`%jane\_doe%`;
+      expect(compiled(mockRepos.submission.findMany).parameters.slice(0, 3)).toEqual([pattern, pattern, pattern]);
+      expect(compiled(mockRepos.submission.count).parameters).toEqual([pattern, pattern, pattern]);
+    });
+
     it('puts empty values last when sorting by a field that can be empty', async () => {
       mockRepos.submission.findMany.mockResolvedValue([]);
 
