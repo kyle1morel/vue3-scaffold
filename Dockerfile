@@ -25,8 +25,9 @@ ARG APP_ROOT APP_UID
 ENV NPM_CONFIG_FUND=false NPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR ${APP_ROOT}
-COPY app/ ./
 
+# Installing runs no code generation, so only the manifests are needed and source changes keep this layer cached
+COPY app/package.json app/package-lock.json app/.npmrc ./
 RUN npm ci --omit=dev
 
 # Create minimal user and group files for the final image

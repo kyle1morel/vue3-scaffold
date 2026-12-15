@@ -44,3 +44,6 @@ yarn-error.log*
 
 # Local development data
 app/src/db/seeds
+
+# Type generation runs against a local database and needs dev dependencies
+app/src/db/generators
