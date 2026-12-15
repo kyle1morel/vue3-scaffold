@@ -13,6 +13,7 @@ db/                       - Database Root
     └── migrations/       - Helper functions for migrations
 client.ts                 - Builds a Kysely client with the app's plugins, without connecting
 database.ts               - The app's connection pool and client, and database health checks
+dialect.ts                - The Postgres dialect, which refuses queries once a transaction starts to roll back
 errors.ts                 - Database error helpers
 softDelete.ts             - The tables that are soft deleted
 unitOfWork.ts             - Repository provider for transactions and transaction-free reads

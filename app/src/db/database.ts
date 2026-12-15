@@ -1,7 +1,8 @@
-import { PostgresDialect, sql } from 'kysely';
+import { sql } from 'kysely';
 import pg from 'pg';
 
 import { createDatabase } from './client.ts';
+import { GuardedPostgresDialect } from './dialect.ts';
 import { getDatabaseUrl } from './url.ts';
 import { getLogger } from '#src/utils/log';
 
@@ -16,7 +17,7 @@ pool.on('error', (error) => log.error(error, 'Idle database connection failed'))
 /**
  * The Kysely client. It connects on first use, and `db.destroy()` closes its connections.
  */
-export const db = createDatabase(new PostgresDialect({ pool }));
+export const db = createDatabase(new GuardedPostgresDialect({ pool }));
 
 /**
  * Checks the health of the database by executing a simple query.

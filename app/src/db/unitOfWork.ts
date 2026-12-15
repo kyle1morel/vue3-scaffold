@@ -204,7 +204,8 @@ export class UnitOfWork {
           started();
           // Both are local to the transaction, so they can't leak to the next user of the pooled connection.
           // The audit trigger credits deletes to the principal, as a deleted row can't carry who deleted it.
-          // The statement timeout stops a query that is still running at the deadline, so the rollback needn't wait.
+          // A rollback waits for the query that is running. The statement timeout limits that wait, but Postgres times
+          // each statement from its own start, so it can still be almost as long as the timeout again.
           await sql`
             SELECT set_config('audit.principal', ${txPrincipal}, true),
               set_config('statement_timeout', ${String(timeout)}, true)`.execute(tx);

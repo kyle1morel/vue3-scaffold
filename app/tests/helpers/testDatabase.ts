@@ -8,6 +8,7 @@ import { FileMigrationProvider, Migrator } from 'kysely/migration';
 import pg from 'pg';
 
 import { createDatabase } from '#src/db/client';
+import { GuardedPostgresDialect } from '#src/db/dialect';
 import { SYSTEM_ID } from '#src/utils/constants';
 
 import type { Database } from '#src/db/client';
@@ -54,7 +55,7 @@ export async function startTestDatabase(): Promise<TestDatabase> {
 
   return {
     address: server.getServerConn(),
-    db: createDatabase(new PostgresDialect({ pool })),
+    db: createDatabase(new GuardedPostgresDialect({ pool })),
     raw,
     reset: async () => {
       await sql`DELETE FROM app.submission`.execute(raw);

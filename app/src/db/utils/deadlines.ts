@@ -30,7 +30,7 @@ export async function startWithin<T>(maxWait: number, run: (started: () => void)
 
 /**
  * Waits for work inside a transaction, giving up if it takes too long. Throwing inside the transaction rolls it back,
- * and Kysely then refuses any query the work still makes.
+ * once any query that is running ends. GuardedPostgresDialect refuses the queries that the work still makes.
  * @typeParam T - Result type of the work.
  * @param timeout - The longest the work may take, in milliseconds.
  * @param work - The work to wait for.

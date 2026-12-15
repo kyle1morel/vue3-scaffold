@@ -1,4 +1,4 @@
-import { sql } from 'kysely';
+import { PostgresDriver, sql } from 'kysely';
 
 import { useTestDatabase } from '#tests/helpers/testDatabase';
 import { newUser } from '#tests/helpers/rows';
@@ -120,6 +120,84 @@ describe('UnitOfWork', () => {
 
       await expect(result).rejects.toThrow('Transaction took longer than 100ms');
       expect(await new UserRepository(database.db, 'other').findById(data.id)).toBeNull();
+    });
+  });
+
+  describe('work that is still going when the transaction rolls back', () => {
+    // Resolves just after a rollback is sent, while it is still in progress
+    const rollingBack = () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      const rollback = PostgresDriver.prototype.rollbackTransaction;
+      vi.spyOn(PostgresDriver.prototype, 'rollbackTransaction').mockImplementation(function (
+        this: PostgresDriver,
+        connection
+      ) {
+        setImmediate(resolve);
+        return rollback.call(this, connection);
+      });
+      return promise;
+    };
+
+    const savedUsers = () =>
+      new UserRepository(database.db, 'other').count((query) => query.where('id', '!=', SYSTEM_ID));
+
+    it('saves nothing after a query that was running at the deadline', async () => {
+      let late: Promise<unknown> | undefined;
+
+      const result = unitOfWork().execute(
+        async ({ user }, tx) => {
+          await sql`SELECT pg_sleep(0.3)`.execute(tx);
+          late = user.create(newUser());
+          await late;
+        },
+        { timeout: 100 }
+      );
+
+      await expect(result).rejects.toThrow('Transaction took longer than 100ms');
+      await expect(late).rejects.toMatchObject({ status: 500 });
+      expect(await savedUsers()).toBe(0);
+    });
+
+    it('saves nothing when no query was running at the deadline', async () => {
+      const rollbackSent = rollingBack();
+      let late: Promise<unknown> | undefined;
+
+      const result = unitOfWork().execute(
+        async ({ user }) => {
+          await rollbackSent;
+          late = user.create(newUser());
+          await late;
+        },
+        { timeout: 100 }
+      );
+
+      await expect(result).rejects.toThrow('Transaction took longer than 100ms');
+      await expect(late).rejects.toMatchObject({ status: 500 });
+      expect(await savedUsers()).toBe(0);
+    });
+
+    it('saves nothing when one of several parallel tasks fails', async () => {
+      const rollbackSent = rollingBack();
+      const error = new Error('fails');
+      let late: Promise<unknown> | undefined;
+
+      const result = unitOfWork().execute(async ({ user }) => {
+        late = rollbackSent.then(() => user.create(newUser()));
+        await Promise.all([late, Promise.reject(error)]);
+      });
+
+      await expect(result).rejects.toBe(error);
+      await expect(late).rejects.toMatchObject({ status: 500 });
+      expect(await savedUsers()).toBe(0);
+    });
+
+    it('lets the next transaction use the connection', async () => {
+      const failed = unitOfWork().execute(async () => Promise.reject(new Error('fails')));
+      await expect(failed).rejects.toThrow('fails');
+
+      await unitOfWork().execute(async ({ user }) => user.create(newUser()));
+
+      expect(await savedUsers()).toBe(1);
     });
   });
 
