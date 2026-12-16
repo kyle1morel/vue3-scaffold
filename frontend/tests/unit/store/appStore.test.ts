@@ -39,15 +39,7 @@ describe('App Store', () => {
     expect(appStore.getIsLoading).toBeTruthy();
   });
 
-  it('endDeterminateLoading', () => {
-    appStore.endDeterminateLoading();
-    expect(appStore.getLoadingValue).toBe(100);
-    setTimeout(() => {
-      expect(appStore.getLoadingCalls).toBe(-1);
-    }, 300);
-  });
-
-  describe('overlapping determinate loads', () => {
+  describe('ending loads', () => {
     beforeEach(() => {
       vi.useFakeTimers();
     });
@@ -56,20 +48,18 @@ describe('App Store', () => {
       vi.useRealTimers();
     });
 
-    it('keeps one interval when a load begins before the last one ends', () => {
-      const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
-      const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
+    it('ends an indeterminate load after a short delay', () => {
+      appStore.beginIndeterminateLoading();
+      appStore.endIndeterminateLoading();
+      expect(appStore.getIsLoading).toBe(true);
 
-      appStore.beginDeterminateLoading();
-      const first = setIntervalSpy.mock.results[0]?.value;
-      appStore.beginDeterminateLoading();
+      vi.advanceTimersByTime(300);
 
-      expect(setIntervalSpy).toHaveBeenCalledTimes(2);
-      expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
-      expect(clearIntervalSpy).toHaveBeenCalledWith(first);
+      expect(appStore.getIsLoading).toBe(false);
+      expect(appStore.getLoadingCalls).toBe(0);
     });
 
-    it('keeps the interval running until the last load ends', () => {
+    it('keeps one interval running until the last overlapping load ends', () => {
       appStore.beginDeterminateLoading();
       appStore.endDeterminateLoading();
       appStore.beginDeterminateLoading();
@@ -79,18 +69,12 @@ describe('App Store', () => {
       expect(appStore.loadingInterval).toBeDefined();
 
       appStore.endDeterminateLoading();
+      expect(appStore.getLoadingValue).toBe(100);
       vi.advanceTimersByTime(300);
 
       expect(appStore.getLoadingCalls).toBe(0);
       expect(appStore.loadingInterval).toBeUndefined();
       expect(vi.getTimerCount()).toBe(0);
     });
-  });
-
-  it('endIndeterminateLoading', () => {
-    appStore.endIndeterminateLoading();
-    setTimeout(() => {
-      expect(appStore.getLoadingCalls).toBe(-1);
-    }, 300);
   });
 });

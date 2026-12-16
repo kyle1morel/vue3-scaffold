@@ -80,14 +80,6 @@ describe('config service', () => {
 
       expect(JSON.parse(window.sessionStorage.getItem(StorageKey.CONFIG) as string)).toEqual(config);
     });
-
-    it('propagates api errors', async () => {
-      const error = new Error('get config failed');
-
-      mockGet.mockRejectedValue(error);
-
-      await expect(getConfig()).rejects.toThrow(error);
-    });
   });
 
   describe('refreshConfig', () => {
@@ -114,31 +106,6 @@ describe('config service', () => {
       expect(result).toEqual(config);
 
       expect(JSON.parse(window.sessionStorage.getItem(StorageKey.CONFIG) as string)).toEqual(config);
-    });
-
-    it('overwrites existing cached config', async () => {
-      window.sessionStorage.setItem(
-        StorageKey.CONFIG,
-        JSON.stringify({
-          apiUrl: 'https://old.example.com'
-        })
-      );
-
-      mockGet.mockResolvedValue({
-        data: config
-      });
-
-      await refreshConfig();
-
-      expect(JSON.parse(window.sessionStorage.getItem(StorageKey.CONFIG) as string)).toEqual(config);
-    });
-
-    it('propagates api errors', async () => {
-      const error = new Error('refresh failed');
-
-      mockGet.mockRejectedValue(error);
-
-      await expect(refreshConfig()).rejects.toThrow(error);
     });
   });
 

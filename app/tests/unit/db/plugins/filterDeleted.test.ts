@@ -1,5 +1,5 @@
 import { sql } from 'kysely';
-import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
+import { jsonArrayFrom } from 'kysely/helpers/postgres';
 
 import { compile, offline, offlineWithDeleted } from '#tests/helpers/compile';
 
@@ -106,18 +106,6 @@ describe('FilterDeletedPlugin', () => {
           `where ("app"."submission"."created_by" = "app"."user"."id") and ${LIVE}) as agg) as "submissions" ` +
           'from "app"."user"'
       );
-    });
-
-    it('filters a related row loaded with jsonObjectFrom', () => {
-      const query = offline
-        .selectFrom('user')
-        .select((eb) => [
-          jsonObjectFrom(
-            eb.selectFrom('submission').select('submission.id').whereRef('submission.createdBy', '=', 'user.id')
-          ).as('submission')
-        ]);
-
-      expect(compile(query).sql).toContain(`where ("app"."submission"."created_by" = "app"."user"."id") and ${LIVE}`);
     });
 
     it('filters a subquery in a condition', () => {

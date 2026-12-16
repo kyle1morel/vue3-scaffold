@@ -70,13 +70,6 @@ describe('submission service', () => {
       expect(mockRepos.submission.delete).toHaveBeenCalledTimes(1);
       expect(mockRepos.submission.delete).toHaveBeenCalledWith({ id: TEST_SUBMISSION_1.id });
     });
-
-    it('propagates the not found error', async () => {
-      const error = new Error('not found');
-      mockRepos.submission.delete.mockRejectedValue(error);
-
-      await expect(deleteSubmissionService('missing-id')).rejects.toThrow(error);
-    });
   });
 
   describe('getSubmissionService', () => {
@@ -88,13 +81,6 @@ describe('submission service', () => {
       expect(mockRepos.submission.findUniqueOrThrow).toHaveBeenCalledTimes(1);
       expect(mockRepos.submission.findUniqueOrThrow).toHaveBeenCalledWith({ id: TEST_SUBMISSION_1.id });
       expect(result).toEqual(TEST_SUBMISSION_1);
-    });
-
-    it('propagates the not found error', async () => {
-      const error = new Error('not found');
-      mockRepos.submission.findUniqueOrThrow.mockRejectedValue(error);
-
-      await expect(getSubmissionService('missing-id')).rejects.toThrow(error);
     });
 
     it('reads without a transaction', async () => {

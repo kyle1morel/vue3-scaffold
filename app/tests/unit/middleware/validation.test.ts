@@ -33,17 +33,6 @@ function buildApp(schema: Record<string, ZodType>) {
 }
 
 describe('validate middleware', () => {
-  it('calls next when all schemas pass', async () => {
-    const app = buildApp({
-      body: z.object({ name: z.string() })
-    });
-
-    const res = await request(app).post('/echo').send({ name: 'jane' });
-
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({ name: 'jane' });
-  });
-
   it('responds with 422 and aggregated detail when validation fails', async () => {
     const app = buildApp({
       body: z.object({
@@ -70,31 +59,19 @@ describe('validate middleware', () => {
     expect(res.body.detail.split('; ')).toHaveLength(1);
   });
 
-  it('writes defaulted fields back onto req.body so downstream handlers see them', async () => {
+  it('calls next with defaulted and coerced fields written back onto req.body', async () => {
     const app = buildApp({
       body: z.object({
         name: z.string(),
-        active: z.boolean().default(true)
-      })
-    });
-
-    const res = await request(app).post('/echo').send({ name: 'jane' });
-
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({ name: 'jane', active: true });
-  });
-
-  it('writes coerced/transformed fields back onto req.body', async () => {
-    const app = buildApp({
-      body: z.object({
+        active: z.boolean().default(true),
         count: z.coerce.number()
       })
     });
 
-    const res = await request(app).post('/echo').send({ count: '42' });
+    const res = await request(app).post('/echo').send({ name: 'jane', count: '42' });
 
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ count: 42 });
+    expect(res.body).toEqual({ name: 'jane', active: true, count: 42 });
   });
 
   it('writes coerced/defaulted fields back onto req.query, not just req.body', async () => {

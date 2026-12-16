@@ -72,8 +72,13 @@ describe('openapiRoute', () => {
 
     const { app } = buildApp({ middleware: [middleware], handler });
     await request(app).post(`/things/${VALID_ID}`).send({ name: 'ok' });
-
     expect(order).toEqual(['middleware', 'handler']);
+
+    // Rejected by validation, so only what runs before it is added
+    order.length = 0;
+    const res = await request(app).post('/things/not-a-uuid').send({ name: 'ok' });
+    expect(res.status).toBe(422);
+    expect(order).toEqual(['middleware']);
   });
 
   it('registers the OpenAPI path with {param} template syntax and the given schema/responses', () => {

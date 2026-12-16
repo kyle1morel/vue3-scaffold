@@ -1,99 +1,63 @@
 import express from 'express';
-import helmet from 'helmet';
-import { dump } from 'js-yaml';
+import { load } from 'js-yaml';
 import request from 'supertest';
 
+// Registers every route, so the spec isn't empty
+import '#src/routes/index';
 import { getDocHTML, getSpec } from '#src/docs/docs';
 import router from '#src/routes/v1/docs';
 
-// Mock dependencies
-vi.mock('helmet', () => ({
-  default: {
-    contentSecurityPolicy: vi.fn(() => (_req: unknown, _res: unknown, next: () => void) => next())
-  }
-}));
-
-vi.mock('js-yaml', () => ({
-  dump: vi.fn()
-}));
-
-vi.mock('#src/docs/docs', () => ({
-  getDocHTML: vi.fn(),
-  getSpec: vi.fn()
-}));
-
 const app = express();
+app.use((_req, res, next) => {
+  res.locals.cspNonce = 'test-nonce';
+  next();
+});
 app.use(router);
 
-describe('Docs Router', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+// As a client receives it, without the undefined values that JSON and YAML leave out
+const sentSpec = () => JSON.parse(JSON.stringify(getSpec())) as unknown;
 
+describe('Docs Router', () => {
   describe('GET /', () => {
     it('should return HTML documentation', async () => {
-      const mockHtml = '<html>Mock Docs</html>';
-      vi.mocked(getDocHTML).mockReturnValue(mockHtml);
-
       const response = await request(app).get('/');
 
       expect(response.status).toBe(200);
-      expect(response.text).toBe(mockHtml);
-      expect(getDocHTML).toHaveBeenCalled();
+      expect(response.headers['content-type']).toContain('text/html');
+      expect(response.text).toBe(getDocHTML());
     });
 
-    it('should configure CSP with dynamic nonce for img-src and media-src', async () => {
-      vi.resetModules();
-      await import('#src/routes/v1/docs');
+    it('should send a CSP that allows Redoc and has the request nonce for images and media', async () => {
+      const response = await request(app).get('/');
 
-      expect(helmet.contentSecurityPolicy).toHaveBeenCalled();
-
-      const config = vi.mocked(helmet.contentSecurityPolicy).mock.calls[0]?.[0] ?? {};
-      const { 'img-src': imgSrc, 'media-src': mediaSrc } = config?.directives as Record<string, unknown[]>;
-      const mockRes = { locals: { cspNonce: 'test-nonce' } } as unknown as express.Response;
-
-      const imgNonceFn = imgSrc?.find((fn: unknown) => typeof fn === 'function') as (
-        req: unknown,
-        res: express.Response
-      ) => string;
-      const mediaNonceFn = mediaSrc?.find((fn: unknown) => typeof fn === 'function') as (
-        req: unknown,
-        res: express.Response
-      ) => string;
-
-      expect(imgNonceFn(null, mockRes)).toBe("'nonce-test-nonce'");
-      expect(mediaNonceFn(null, mockRes)).toBe("'nonce-test-nonce'");
+      const directives = response.headers['content-security-policy']?.split(';');
+      expect(directives).toEqual(
+        expect.arrayContaining([
+          "img-src 'self' data: 'nonce-test-nonce' https://cdn.redoc.ly",
+          "media-src 'self' data: 'nonce-test-nonce'",
+          "script-src-elem https://cdn.redoc.ly 'unsafe-inline'"
+        ])
+      );
     });
   });
 
   describe('GET /api-spec.yaml', () => {
     it('should return YAML specification', async () => {
-      const mockSpec = { openapi: '3.0.0', info: { title: 'Mock', version: '1.0.0' }, paths: {} };
-      const mockYaml = 'openapi: 3.0.0';
-      vi.mocked(getSpec).mockReturnValue(mockSpec);
-      vi.mocked(dump).mockReturnValue(mockYaml);
-
       const response = await request(app).get('/api-spec.yaml');
 
       expect(response.status).toBe(200);
       expect(response.headers['content-type']).toContain('application/yaml');
-      expect(response.text).toBe(mockYaml);
-      expect(getSpec).toHaveBeenCalled();
-      expect(dump).toHaveBeenCalledWith(mockSpec);
+      expect(load(response.text)).toEqual(sentSpec());
     });
   });
 
   describe('GET /api-spec.json', () => {
     it('should return JSON specification', async () => {
-      const mockSpec = { openapi: '3.0.0', info: { title: 'Mock', version: '1.0.0' }, paths: {} };
-      vi.mocked(getSpec).mockReturnValue(mockSpec);
-
       const response = await request(app).get('/api-spec.json');
 
       expect(response.status).toBe(200);
       expect(response.headers['content-type']).toContain('application/json');
-      expect(response.body).toEqual(mockSpec);
-      expect(getSpec).toHaveBeenCalled();
+      expect(response.body).toEqual(sentSpec());
     });
   });
 });

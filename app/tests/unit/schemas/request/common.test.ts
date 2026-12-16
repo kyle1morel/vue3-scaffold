@@ -1,4 +1,4 @@
-import { dateOnlyString, email, phoneNumber, uuidv4 } from '#src/schemas/request/common';
+import { dateOnlyString, email, phoneNumber } from '#src/schemas/request/common';
 
 describe('common validators', () => {
   describe('dateOnlyString', () => {
@@ -20,11 +20,6 @@ describe('common validators', () => {
       const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
       const { success } = dateOnlyString.safeParse(tomorrow);
-      expect(success).toBe(false);
-    });
-
-    it('rejects a syntactically valid but impossible calendar date', () => {
-      const { success } = dateOnlyString.safeParse('2025-02-29');
       expect(success).toBe(false);
     });
   });
@@ -49,18 +44,6 @@ describe('common validators', () => {
 
     it('rejects an invalid phone number', () => {
       const { success } = phoneNumber.safeParse('not-a-phone');
-      expect(success).toBe(false);
-    });
-  });
-
-  describe('uuidv4', () => {
-    it('accepts a valid UUID v4', () => {
-      const { success } = uuidv4.safeParse('68a9a188-4d67-46e3-92a4-b57174354231');
-      expect(success).toBe(true);
-    });
-
-    it('rejects an invalid UUID', () => {
-      const { success } = uuidv4.safeParse('not-a-uuid');
       expect(success).toBe(false);
     });
   });

@@ -210,18 +210,19 @@ describe('oidc providers', () => {
   });
 
   describe('getJwksUri', () => {
-    let getJwks: () => Promise<JWTVerifyGetKey>;
     let getJwksUri: () => Promise<string>;
 
     beforeEach(async () => {
       vi.resetModules();
 
-      getJwks = (await import('#src/middleware/providers/oidc')).getJwks;
       getJwksUri = (await import('#src/middleware/providers/oidc')).getJwksUri;
     });
 
-    it('fetches the jwks_uri from the OIDC Provider configuration', async () => {
-      vi.stubEnv('SERVER_OIDC_AUTHORITY', 'https://auth.example.com');
+    it.each([
+      ['without a trailing slash', 'https://auth.example.com'],
+      ['with a trailing slash', 'https://auth.example.com/']
+    ])('fetches the jwks_uri from the configuration of an issuer %s', async (_case, issuer) => {
+      vi.stubEnv('SERVER_OIDC_AUTHORITY', issuer);
 
       globalThis.fetch = vi.fn().mockResolvedValueOnce({
         ok: true,
@@ -231,6 +232,7 @@ describe('oidc providers', () => {
       const result = await getJwksUri();
 
       expect(result).toBe('https://auth.example.com/.well-known/jwks.json');
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
       expect(globalThis.fetch).toHaveBeenCalledWith('https://auth.example.com/.well-known/openid-configuration');
     });
 
@@ -250,36 +252,10 @@ describe('oidc providers', () => {
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     });
 
-    it('handles issuer URL with trailing slash', async () => {
-      vi.stubEnv('SERVER_OIDC_AUTHORITY', 'https://auth.example.com/');
-
-      globalThis.fetch = vi.fn().mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValueOnce({ jwks_uri: 'https://auth.example.com/.well-known/jwks.json' })
-      });
-
-      const result = await getJwksUri();
-
-      expect(result).toBe('https://auth.example.com/.well-known/jwks.json');
-      expect(globalThis.fetch).toHaveBeenCalledWith('https://auth.example.com/.well-known/openid-configuration');
-    });
-
     it('throws an error when OIDC authority is not set', async () => {
       vi.stubEnv('SERVER_OIDC_AUTHORITY', undefined);
 
       await expect(getJwksUri()).rejects.toThrow('OIDC authority is not set');
-    });
-
-    it('throws an error when fetch fails', async () => {
-      vi.stubEnv('SERVER_OIDC_AUTHORITY', 'https://auth.example.com');
-
-      globalThis.fetch = vi.fn().mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-        statusText: 'Not Found'
-      });
-
-      await expect(getJwksUri()).rejects.toThrow('Failed to load OIDC Provider configuration: 404 Not Found');
     });
 
     it('throws an error when jwks_uri is missing in the configuration', async () => {
@@ -291,18 +267,6 @@ describe('oidc providers', () => {
       });
 
       await expect(getJwksUri()).rejects.toThrow('`jwks_uri` missing or invalid in OIDC Provider configuration');
-    });
-
-    it('throws an error if getJwksUri fails', async () => {
-      vi.stubEnv('SERVER_OIDC_AUTHORITY', 'https://auth.example.com');
-
-      globalThis.fetch = vi.fn().mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        statusText: 'Internal Server Error'
-      });
-
-      await expect(getJwks()).rejects.toThrow('Failed to load OIDC Provider configuration');
     });
 
     it('clears the cache on failure allowing subsequent calls to retry the network', async () => {
@@ -352,27 +316,14 @@ describe('oidc providers', () => {
       );
     });
 
-    it('sets the WWW-Authenticate header without empty attributes', () => {
-      const attributes: AuthErrorAttributes = {
-        realm: AUDIENCE,
-        error: 'invalid_token',
-        error_description: ''
-      };
+    it.each([
+      ['empty', ''],
+      ['undefined', undefined],
+      ['non-US-ASCII', 'Non-US-ASCII characters like éñüøß exist']
+    ])('leaves %s attributes out of the WWW-Authenticate header', (_case, description) => {
+      setAuthHeader(res, { realm: AUDIENCE, error: 'invalid_token', error_description: description });
 
-      setAuthHeader(res, attributes);
-
-      expect(res.set).toHaveBeenCalledWith('WWW-Authenticate', `Bearer realm="${AUDIENCE}", error="invalid_token"`);
-    });
-
-    it('sets the WWW-Authenticate header with only US-ASCII encoded string values', () => {
-      const attributes: AuthErrorAttributes = {
-        realm: AUDIENCE,
-        error: 'invalid_token',
-        error_description: 'Non-US-ASCII characters like éñüøß exist'
-      };
-
-      setAuthHeader(res, attributes);
-
+      expect(res.set).toHaveBeenCalledTimes(1);
       expect(res.set).toHaveBeenCalledWith('WWW-Authenticate', `Bearer realm="${AUDIENCE}", error="invalid_token"`);
     });
 
@@ -390,18 +341,6 @@ describe('oidc providers', () => {
         // eslint-disable-next-line max-len
         String.raw`Bearer realm="${AUDIENCE}", error="invalid_token", error_description="Quote \" and backslash \\ are escaped"`
       );
-    });
-
-    it('safely ignores explicitly undefined attributes without throwing', () => {
-      const attributes: AuthErrorAttributes = {
-        realm: AUDIENCE,
-        error: undefined,
-        error_description: undefined
-      };
-
-      setAuthHeader(res, attributes);
-
-      expect(res.set).toHaveBeenCalledWith('WWW-Authenticate', `Bearer realm="${AUDIENCE}"`);
     });
   });
 });

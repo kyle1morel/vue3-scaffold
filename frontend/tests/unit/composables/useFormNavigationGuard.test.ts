@@ -98,18 +98,13 @@ describe('useFormNavigationGuard', () => {
       return update;
     }
 
-    it('asks before a param change', () => {
+    it.each([
+      ['param', '/submissions/2', '/submissions/1'],
+      ['query', '/demo-form?step=2', '/demo-form']
+    ])('asks before a %s change', (_, to, from) => {
       mountGuard({ dirty: true });
 
-      updateGuard()({ fullPath: '/submissions/2' }, { fullPath: '/submissions/1' });
-
-      expect(confirmRequest.value).toBeDefined();
-    });
-
-    it('asks before a query change', () => {
-      mountGuard({ dirty: true });
-
-      updateGuard()({ fullPath: '/demo-form?step=2' }, { fullPath: '/demo-form' });
+      updateGuard()({ fullPath: to }, { fullPath: from });
 
       expect(confirmRequest.value).toBeDefined();
     });

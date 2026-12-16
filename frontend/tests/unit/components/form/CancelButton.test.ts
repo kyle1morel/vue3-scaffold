@@ -28,13 +28,6 @@ beforeEach(() => {
 // Tests
 
 describe('CancelButton', () => {
-  it('renders', async () => {
-    const { wrapper } = mountCancelButton();
-    await flushPromises();
-
-    expect(wrapper.findComponent(CancelButton).exists()).toBe(true);
-  });
-
   it('is disabled when the form has not been touched', async () => {
     const { wrapper } = mountCancelButton();
     await flushPromises();

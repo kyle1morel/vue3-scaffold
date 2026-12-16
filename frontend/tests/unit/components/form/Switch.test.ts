@@ -53,6 +53,7 @@ describe('Switch', () => {
       await input.trigger('click');
 
       expect(form.values[testName]).toBe(true);
+      expect(input.attributes('aria-checked')).toBe('true');
     });
 
     it('ignores clicks when read only', async () => {
@@ -60,6 +61,7 @@ describe('Switch', () => {
 
       await input.trigger('click');
 
+      expect(input.attributes('aria-readonly')).toBe('true');
       expect(form.values[testName]).toBeUndefined();
     });
 

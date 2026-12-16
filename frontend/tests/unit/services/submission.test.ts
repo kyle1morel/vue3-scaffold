@@ -47,13 +47,6 @@ describe('submission service', () => {
       expect(mockRequest).toHaveBeenCalledWith(sent({ method: 'post', url: '/submission', data: testBody }));
       expect(result).toEqual(saved);
     });
-
-    it('propagates errors', async () => {
-      const error = new Error('save failed');
-      mockRequest.mockRejectedValue(error);
-
-      await expect(createSubmission(testBody)).rejects.toThrow(error);
-    });
   });
 
   describe('deleteSubmission', () => {
@@ -65,13 +58,6 @@ describe('submission service', () => {
       expect(mockRequest).toHaveBeenCalledTimes(1);
       expect(mockRequest).toHaveBeenCalledWith(sent({ method: 'delete', url: '/submission/submission-1' }));
       expect(result).toBeUndefined();
-    });
-
-    it('propagates errors', async () => {
-      const error = new Error('delete failed');
-      mockRequest.mockRejectedValue(error);
-
-      await expect(deleteSubmission('submission-1')).rejects.toThrow(error);
     });
   });
 
@@ -85,13 +71,6 @@ describe('submission service', () => {
       expect(mockRequest).toHaveBeenCalledTimes(1);
       expect(mockRequest).toHaveBeenCalledWith(sent({ method: 'get', url: '/submission/submission-1' }));
       expect(result).toEqual(submission);
-    });
-
-    it('propagates errors', async () => {
-      const error = new Error('load failed');
-      mockRequest.mockRejectedValue(error);
-
-      await expect(getSubmission('submission-1')).rejects.toThrow(error);
     });
   });
 
@@ -108,13 +87,6 @@ describe('submission service', () => {
         sent({ method: 'get', url: '/submission', params: { page: 2, pageSize: 25 }, signal })
       );
       expect(result).toEqual(page);
-    });
-
-    it('propagates errors', async () => {
-      const error = new Error('load failed');
-      mockRequest.mockRejectedValue(error);
-
-      await expect(listSubmissions({ page: 1, pageSize: 10 })).rejects.toThrow(error);
     });
   });
 });

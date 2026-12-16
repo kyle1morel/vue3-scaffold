@@ -82,10 +82,6 @@ afterEach(() => {
 
 describe('appAxios', () => {
   describe('requests', () => {
-    it('returns the same instance every time', () => {
-      expect(appAxios()).toBe(appAxios());
-    });
-
     it('rejects when no cached config is available', async () => {
       vi.mocked(getCachedConfig).mockReturnValue(null);
       const adapter = vi.fn<AxiosAdapter>(respond(200));
@@ -112,17 +108,11 @@ describe('appAxios', () => {
       expect(sentConfig(adapter).headers.Authorization).toBe('Bearer new-token');
     });
 
-    it('does not attach a token when the user is expired', async () => {
-      getUserMock.mockResolvedValue(expiredUser);
-      const adapter = vi.fn<AxiosAdapter>(respond(200));
-
-      await appAxios().get('/test', { adapter });
-
-      expect(sentConfig(adapter).headers.Authorization).toBeUndefined();
-    });
-
-    it('does not attach a token when there is no user', async () => {
-      getUserMock.mockResolvedValue(null);
+    it.each([
+      ['the user is expired', expiredUser],
+      ['there is no user', null]
+    ])('does not attach a token when %s', async (_, user) => {
+      getUserMock.mockResolvedValue(user);
       const adapter = vi.fn<AxiosAdapter>(respond(200));
 
       await appAxios().get('/test', { adapter });

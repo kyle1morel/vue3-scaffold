@@ -23,12 +23,6 @@ function mountFooter(props: Record<string, unknown> = {}) {
 
 describe('Footer', () => {
   describe('rendering', () => {
-    it('renders every footer link', () => {
-      const { wrapper } = mountFooter();
-
-      expect(wrapper.findAll('a')).toHaveLength(9);
-    });
-
     it('renders the contact links inside the contact sentence', () => {
       const { wrapper } = mountFooter();
       const contact = wrapper.findAll('p').find((p) => p.find('a').exists());

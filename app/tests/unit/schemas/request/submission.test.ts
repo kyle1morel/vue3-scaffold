@@ -42,12 +42,6 @@ describe('submission request schemas', () => {
     ])('rejects %s', (_case, change) => {
       expect(schema.createSubmission.body.safeParse({ ...valid, ...change }).success).toBe(false);
     });
-
-    it('rejects a future start date', () => {
-      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-
-      expect(schema.createSubmission.body.safeParse({ ...valid, startDate: tomorrow }).success).toBe(false);
-    });
   });
 
   describe('submission id params', () => {

@@ -14,19 +14,22 @@ vi.mock('@/store/authnStore', () => ({
 
 // Fixtures
 
-interface DrawerItem {
-  label: string;
-  items?: DrawerItem[];
-}
-
 // Mount
 
-function mountAppDrawer() {
+async function mountAppDrawer({ open = true }: { open?: boolean } = {}) {
   const { wrapper } = mountComponent(AppDrawer);
-  // permittedItems and visible are script-setup state with no rendered equivalent until the drawer opens.
-  const vm = wrapper.vm as unknown as { permittedItems: DrawerItem[]; visible: boolean };
+  const press = async () => {
+    await wrapper.find('button').trigger('click');
+    await flushPromises();
+  };
+  if (open) await press();
 
-  return { wrapper, vm };
+  // The drawer teleports to the body, outside the wrapper.
+  const nav = () => document.body.querySelector('nav');
+  const labels = (selector: string) =>
+    [...document.body.querySelectorAll(selector)].map((item) => item.textContent?.trim());
+
+  return { wrapper, press, nav, labels };
 }
 
 beforeEach(() => {
@@ -39,57 +42,31 @@ enableAutoUnmount(afterEach);
 // Tests
 
 describe('AppDrawer', () => {
-  describe('rendering', () => {
-    it('renders the menu button', () => {
-      const { wrapper } = mountAppDrawer();
+  describe('user interaction', () => {
+    it('stays closed until the menu button is clicked', async () => {
+      const { nav, press } = await mountAppDrawer({ open: false });
+      expect(nav()).toBeNull();
 
-      expect(wrapper.find('button').text()).toContain('Menu');
-    });
+      await press();
 
-    it('shows only public items when logged out', () => {
-      const { vm } = mountAppDrawer();
-
-      expect(vm.permittedItems.map((item) => item.label)).toEqual(['Home']);
-    });
-
-    it('shows every item when logged in', () => {
-      mockAuthNStore.getIsAuthenticated.value = true;
-
-      const { vm } = mountAppDrawer();
-
-      expect(vm.permittedItems.map((item) => item.label)).toEqual(['Home', 'Demo', 'Developer']);
-    });
-
-    it('nests the demo form, submissions and components under Demo', () => {
-      mockAuthNStore.getIsAuthenticated.value = true;
-
-      const { vm } = mountAppDrawer();
-      const demo = vm.permittedItems.find((item) => item.label === 'Demo');
-
-      expect(demo?.items?.map((item) => item.label)).toEqual(['Demo form', 'Submissions', 'Components']);
+      expect(nav()).not.toBeNull();
     });
   });
 
-  describe('user interaction', () => {
-    it('opens the drawer when the menu button is clicked', async () => {
-      const { wrapper, vm } = mountAppDrawer();
+  describe('rendering', () => {
+    it('shows only public items when logged out', async () => {
+      const { labels } = await mountAppDrawer();
 
-      await wrapper.find('button').trigger('click');
-      await flushPromises();
-
-      expect(vm.visible).toBe(true);
+      expect(labels('nav > ul > li')).toEqual(['Home']);
     });
 
-    it('lists the nested items once the drawer is open', async () => {
+    it('shows every item when logged in, with the demo pages nested under Demo', async () => {
       mockAuthNStore.getIsAuthenticated.value = true;
-      const { wrapper } = mountAppDrawer();
 
-      await wrapper.find('button').trigger('click');
-      await flushPromises();
+      const { labels } = await mountAppDrawer();
 
-      // The drawer teleports to the body, outside the wrapper.
-      const nested = [...document.body.querySelectorAll('ul ul li')].map((li) => li.textContent?.trim());
-      expect(nested).toEqual(['Demo form', 'Submissions', 'Components']);
+      expect(labels('nav > ul > li > :first-child')).toEqual(['Home', 'Demo', 'Developer']);
+      expect(labels('nav ul ul li')).toEqual(['Demo form', 'Submissions', 'Components']);
     });
   });
 });
