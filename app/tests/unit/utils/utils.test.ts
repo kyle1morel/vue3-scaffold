@@ -12,8 +12,10 @@ vi.mock('node:fs', () => ({
   statSync: vi.fn()
 }));
 
+const { mockLog } = vi.hoisted(() => ({ mockLog: { warn: vi.fn() } }));
+
 vi.mock('#src/utils/log', () => ({
-  getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() })
+  getLogger: () => mockLog
 }));
 
 const TOKEN_PAYLOAD: TokenPayload = {
@@ -146,6 +148,8 @@ describe('utils', () => {
       });
 
       expect(utils.getGitRevision()).toBeUndefined();
+      expect(mockLog.warn).toHaveBeenCalledTimes(1);
+      expect(mockLog.warn).toHaveBeenCalledWith({ function: 'getGitRevision' }, 'fs error');
     });
 
     it('resolves .git as a file (worktree/submodule) and reads gitdir', () => {
@@ -227,6 +231,13 @@ describe('utils', () => {
 
     it('returns false when the identity kind is not found in the IDP list', () => {
       expect(utils.hasIdentity('non-existent-kind' as unknown as IdentityProviderKind, CURRENT_CONTEXT)).toBe(false);
+    });
+
+    it('returns false when the kind is not configured and the token names no identity provider', () => {
+      (readFileSync as Mock).mockReturnValue('[]');
+      const contextWithoutIdp = { ...CURRENT_CONTEXT, tokenPayload: { sub: TOKEN_PAYLOAD.sub } as TokenPayload };
+
+      expect(utils.hasIdentity(IdentityProviderKind.AZUREIDIR, contextWithoutIdp)).toBe(false);
     });
   });
 

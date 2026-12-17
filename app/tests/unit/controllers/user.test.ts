@@ -63,32 +63,4 @@ describe('searchUsersController', () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(mockUsers);
   });
-
-  it('should call service with partial params', async () => {
-    const mockUsers: User[] = [];
-    vi.spyOn(userService, 'searchUsersService').mockResolvedValueOnce(mockUsers);
-
-    const req = { body: { active: undefined, firstName: 'Jane' } } as unknown as Request<
-      never,
-      never,
-      UserSearchParameters,
-      never
-    >;
-
-    await searchUsersController(req, res as unknown as Response);
-
-    expect(userService.searchUsersService).toHaveBeenCalledTimes(1);
-    expect(userService.searchUsersService).toHaveBeenCalledWith({
-      id: undefined,
-      idp: undefined,
-      sub: undefined,
-      email: undefined,
-      firstName: 'Jane',
-      fullName: undefined,
-      lastName: undefined,
-      active: undefined
-    });
-    expect(res.status).toHaveBeenCalledWith(200);
-    expect(res.json).toHaveBeenCalledWith(mockUsers);
-  });
 });

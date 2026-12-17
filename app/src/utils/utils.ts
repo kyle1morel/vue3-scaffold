@@ -104,7 +104,8 @@ export function getGitRevision(): string | undefined {
 export const hasIdentity = (identityKind: IdentityProviderKind, currentContext: CurrentContext): boolean => {
   const idp = getIdpAttributesByKind(identityKind);
   const userIdp = currentContext.tokenPayload?.identity_provider;
-  return idp?.idp === userIdp;
+  // Without this, an unconfigured provider would match a token that names none
+  return idp !== undefined && idp.idp === userIdp;
 };
 
 /**

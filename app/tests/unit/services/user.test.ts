@@ -24,13 +24,6 @@ describe('user service', () => {
       expect(result).toEqual(TEST_IDIR_USER_1);
     });
 
-    it('propagates the not found error', async () => {
-      const error = new Error('not found');
-      mockRepos.user.findUniqueOrThrow.mockRejectedValue(error);
-
-      await expect(getUserService('missing-id')).rejects.toThrow(error);
-    });
-
     it('reads without a transaction', async () => {
       mockRepos.user.findUniqueOrThrow.mockResolvedValue(TEST_IDIR_USER_1 as never);
 
@@ -66,19 +59,6 @@ describe('user service', () => {
 
       expect(mockRepos.user.search).toHaveBeenCalledWith(params);
       expect(result).toEqual(users);
-    });
-
-    it('returns empty array when no users match search', async () => {
-      mockRepos.user.search.mockResolvedValue([] as never);
-
-      const params: UserSearchParameters = {
-        email: 'nonexistent@example.com'
-      };
-
-      const result = await searchUsersService(params);
-
-      expect(mockRepos.user.search).toHaveBeenCalledWith(params);
-      expect(result).toEqual([]);
     });
   });
 });

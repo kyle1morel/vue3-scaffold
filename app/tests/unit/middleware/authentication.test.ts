@@ -26,8 +26,10 @@ vi.mock('jose', async (importOriginal) => ({
   jwtVerify: vi.fn()
 }));
 
+const { mockLog } = vi.hoisted(() => ({ mockLog: { error: vi.fn() } }));
+
 vi.mock('#src/utils/log', () => ({
-  getLogger: () => ({ error: vi.fn() })
+  getLogger: () => mockLog
 }));
 
 vi.mock('#src/middleware/providers/oidc', () => ({
@@ -148,39 +150,31 @@ describe('authentication middleware', () => {
       expect(next).toHaveBeenCalledWith(expectedProblem);
     });
 
-    it('wraps a standard Error in a generic 500 Problem, logs the real error, and passes it to next', async () => {
-      mockedGetAuthHeader.mockImplementation(() => {
-        throw new Error('Unexpected catastrophic failure');
-      });
+    it.each([
+      ['an Error', new Error('Unexpected catastrophic failure'), 'Unexpected catastrophic failure'],
+      ['a thrown value that is not an Error', 'An unexpected string', 'An unexpected string']
+    ])(
+      'wraps %s in a generic 500 Problem, logs the real error, and passes it to next',
+      async (_case, thrown, message) => {
+        mockedGetAuthHeader.mockImplementation(() => {
+          throw thrown;
+        });
 
-      const middleware = hasAuthentication();
-      await middleware(req as Request, res as Response, next);
+        const middleware = hasAuthentication();
+        await middleware(req as Request, res as Response, next);
 
-      expect(next).toHaveBeenCalledWith(expect.any(Problem));
-      expect(next).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 500,
-          detail: 'An unexpected internal server error occurred during authentication'
-        })
-      );
-    });
-
-    it('wraps a non-Error exception in a generic 500 Problem, logs the real error, and passes it to next', async () => {
-      mockedGetAuthHeader.mockImplementation(() => {
-        throw 'A completely unexpected string exception'; // nosonar
-      });
-
-      const middleware = hasAuthentication();
-      await middleware(req as Request, res as Response, next);
-
-      expect(next).toHaveBeenCalledWith(expect.any(Problem));
-      expect(next).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 500,
-          detail: 'An unexpected internal server error occurred during authentication'
-        })
-      );
-    });
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(next).toHaveBeenCalledWith(
+          expect.objectContaining({
+            constructor: Problem,
+            status: 500,
+            detail: 'An unexpected internal server error occurred during authentication'
+          })
+        );
+        expect(mockLog.error).toHaveBeenCalledTimes(1);
+        expect(mockLog.error).toHaveBeenCalledWith(`Unexpected authentication error: ${message}`);
+      }
+    );
   });
 
   describe('getLoggedInUser', () => {
@@ -279,28 +273,17 @@ describe('authentication middleware', () => {
       });
     });
 
-    it('returns the payload but does not cache it if expiration is in the past', async () => {
+    it.each([
+      ['in the past', { sub: 'user-789', exp: Math.floor(Date.now() / 1000) - 3600 }],
+      ['missing entirely', { sub: 'user-789' }]
+    ])('returns the payload but does not cache it if expiration is %s', async (_case, payload) => {
       const token = 'no-cache-token';
-      const pastExp = Math.floor(Date.now() / 1000) - 3600;
-      const invalidPayload = { sub: 'user-789', exp: pastExp };
 
-      mockedJwtVerify.mockResolvedValue({ payload: invalidPayload, protectedHeader: { alg: 'RS256' } } as never);
+      mockedJwtVerify.mockResolvedValue({ payload, protectedHeader: { alg: 'RS256' } } as never);
 
       const result = await getVerifiedPayload(token, req as Request, res as Response);
 
-      expect(result).toEqual(invalidPayload);
-      expect(jwtPayloadCache.has(token)).toBe(false);
-    });
-
-    it('returns the payload but does not cache it if expiration is missing entirely', async () => {
-      const token = 'no-exp-token';
-      const noExpPayload = { sub: 'user-789' };
-
-      mockedJwtVerify.mockResolvedValue({ payload: noExpPayload, protectedHeader: { alg: 'RS256' } } as never);
-
-      const result = await getVerifiedPayload(token, req as Request, res as Response);
-
-      expect(result).toEqual(noExpPayload);
+      expect(result).toEqual(payload);
       expect(jwtPayloadCache.has(token)).toBe(false);
     });
 

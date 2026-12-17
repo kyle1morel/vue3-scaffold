@@ -7,6 +7,17 @@ import { IdentityProviderKind } from '#src/utils/enums';
 
 import type { JwtUser } from '#src/services/login';
 
+// The claims of a token that match TEST_IDIR_USER_1
+const TEST_JWT_USER: JwtUser = {
+  bceidBusinessName: TEST_IDIR_USER_1.bceidBusinessName,
+  email: TEST_IDIR_USER_1.email,
+  firstName: TEST_IDIR_USER_1.firstName,
+  fullName: TEST_IDIR_USER_1.fullName,
+  idp: TEST_IDIR_USER_1.idp,
+  lastName: TEST_IDIR_USER_1.lastName,
+  sub: TEST_IDIR_USER_1.sub
+};
+
 describe('user domain', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -14,129 +25,30 @@ describe('user domain', () => {
   });
 
   describe('createUser', () => {
-    it('should return the existing user when a user with the same sub already exists', async () => {
-      // createIfNotExists upserts on sub - a pre-existing row comes back as-is, no error thrown.
+    it('should create an active user and their identity provider, unless they exist', async () => {
       mockRepos.user.createIfNotExists.mockResolvedValue(TEST_IDIR_USER_1 as never);
 
-      const jwtData: JwtUser = {
-        sub: TEST_IDIR_USER_1.sub,
-        email: 'new@example.com',
-        fullName: 'New Name',
-        firstName: 'New',
-        lastName: 'Name',
-        idp: IdentityProviderKind.AZUREIDIR,
-        bceidBusinessName: null
-      };
-
-      const result = await createUser(mockRepos, jwtData);
+      const result = await createUser(mockRepos, TEST_JWT_USER);
 
       expect(result).toEqual(TEST_IDIR_USER_1);
-      expect(mockRepos.user.createIfNotExists).toHaveBeenCalledWith(
-        { sub: TEST_IDIR_USER_1.sub },
-        expect.objectContaining({ sub: TEST_IDIR_USER_1.sub })
-      );
+      expect(mockRepos.identityProvider.createIfNotExists).toHaveBeenCalledTimes(1);
       expect(mockRepos.identityProvider.createIfNotExists).toHaveBeenCalledWith(
         { idp: IdentityProviderKind.AZUREIDIR },
         { idp: IdentityProviderKind.AZUREIDIR }
       );
-    });
-
-    it('should create new user when user does not exist', async () => {
-      const newUser = {
-        ...TEST_IDIR_USER_1,
-        id: 'new-user-id'
-      };
-
-      mockRepos.user.createIfNotExists.mockResolvedValue(newUser as never);
-
-      const jwtData: JwtUser = {
-        sub: 'new-sub-123',
-        email: newUser.email,
-        fullName: newUser.fullName,
-        firstName: newUser.firstName,
-        lastName: newUser.lastName,
-        idp: IdentityProviderKind.AZUREIDIR,
-        bceidBusinessName: null
-      };
-
-      const result = await createUser(mockRepos, jwtData);
-
-      expect(result).toEqual(newUser);
+      expect(mockRepos.user.createIfNotExists).toHaveBeenCalledTimes(1);
       expect(mockRepos.user.createIfNotExists).toHaveBeenCalledWith(
-        { sub: 'new-sub-123' },
-        expect.objectContaining({
-          bceidBusinessName: null,
-          id: expect.any(String),
-          sub: 'new-sub-123',
-          fullName: newUser.fullName,
-          email: newUser.email,
-          firstName: newUser.firstName,
-          lastName: newUser.lastName,
-          idp: IdentityProviderKind.AZUREIDIR,
-          active: true
-        })
-      );
-    });
-
-    it('should create identity provider if idp is provided and does not exist', async () => {
-      const newUser = { ...TEST_IDIR_USER_1, id: 'new-user-id' };
-      mockRepos.user.createIfNotExists.mockResolvedValue(newUser as never);
-
-      const jwtData: JwtUser = {
-        sub: 'new-sub-456',
-        email: newUser.email,
-        fullName: newUser.fullName,
-        firstName: newUser.firstName,
-        lastName: newUser.lastName,
-        idp: IdentityProviderKind.AZUREIDIR,
-        bceidBusinessName: null
-      };
-
-      await createUser(mockRepos, jwtData);
-
-      expect(mockRepos.identityProvider.createIfNotExists).toHaveBeenCalledWith(
-        { idp: IdentityProviderKind.AZUREIDIR },
-        { idp: IdentityProviderKind.AZUREIDIR }
+        { sub: TEST_JWT_USER.sub },
+        { ...TEST_JWT_USER, id: expect.any(String), active: true }
       );
     });
 
     it('should not create identity provider if idp is not provided', async () => {
-      const newUser = { ...TEST_IDIR_USER_1, id: 'new-user-id', idp: null };
-      mockRepos.user.createIfNotExists.mockResolvedValue(newUser as never);
+      mockRepos.user.createIfNotExists.mockResolvedValue({ ...TEST_IDIR_USER_1, idp: null } as never);
 
-      const jwtData: JwtUser = {
-        sub: 'new-sub-999',
-        email: newUser.email,
-        fullName: newUser.fullName,
-        firstName: newUser.firstName,
-        lastName: newUser.lastName,
-        idp: null,
-        bceidBusinessName: null
-      };
-
-      await createUser(mockRepos, jwtData);
+      await createUser(mockRepos, { ...TEST_JWT_USER, idp: null });
 
       expect(mockRepos.identityProvider.createIfNotExists).not.toHaveBeenCalled();
-    });
-
-    it('should set active status to true for new user', async () => {
-      const newUser = { ...TEST_IDIR_USER_1, id: 'new-user-id', active: true };
-      mockRepos.user.createIfNotExists.mockResolvedValue(newUser as never);
-
-      const jwtData: JwtUser = {
-        sub: 'new-sub-active',
-        email: newUser.email,
-        fullName: newUser.fullName,
-        firstName: newUser.firstName,
-        lastName: newUser.lastName,
-        idp: null,
-        bceidBusinessName: null
-      };
-
-      await createUser(mockRepos, jwtData);
-
-      const createCall = mockRepos.user.createIfNotExists.mock.calls[0]?.[1];
-      expect(createCall?.active).toBe(true);
     });
   });
 
@@ -144,165 +56,57 @@ describe('user domain', () => {
     it('should return existing user when no changes detected', async () => {
       mockRepos.user.findById.mockResolvedValue(TEST_IDIR_USER_1 as never);
 
-      const jwtData: JwtUser = {
-        sub: TEST_IDIR_USER_1.sub,
-        email: TEST_IDIR_USER_1.email,
-        fullName: TEST_IDIR_USER_1.fullName,
-        firstName: TEST_IDIR_USER_1.firstName,
-        lastName: TEST_IDIR_USER_1.lastName,
-        idp: TEST_IDIR_USER_1.idp,
-        bceidBusinessName: TEST_IDIR_USER_1.bceidBusinessName
-      };
-
-      const result = await updateUser(mockRepos, TEST_IDIR_USER_1.id, jwtData);
+      const result = await updateUser(mockRepos, TEST_IDIR_USER_1.id, TEST_JWT_USER);
 
       expect(result).toEqual(TEST_IDIR_USER_1);
       expect(mockRepos.user.update).not.toHaveBeenCalled();
     });
 
-    it('should update user when changes detected in email', async () => {
-      const updatedUser = { ...TEST_IDIR_USER_1, email: 'newemail@example.com' };
-
+    it('should update only the properties that changed', async () => {
+      const changes = { email: 'changed@example.com', fullName: 'Doe, John Changed', lastName: 'Doe Changed' };
+      const updatedUser = { ...TEST_IDIR_USER_1, ...changes };
       mockRepos.user.findById.mockResolvedValue(TEST_IDIR_USER_1 as never);
       mockRepos.user.update.mockResolvedValue(updatedUser as never);
 
-      const jwtData: JwtUser = {
-        sub: TEST_IDIR_USER_1.sub,
-        email: 'newemail@example.com',
-        fullName: TEST_IDIR_USER_1.fullName,
-        firstName: TEST_IDIR_USER_1.firstName,
-        lastName: TEST_IDIR_USER_1.lastName,
-        idp: TEST_IDIR_USER_1.idp,
-        bceidBusinessName: TEST_IDIR_USER_1.bceidBusinessName
-      };
-
-      const result = await updateUser(mockRepos, TEST_IDIR_USER_1.id, jwtData);
+      const result = await updateUser(mockRepos, TEST_IDIR_USER_1.id, { ...TEST_JWT_USER, ...changes });
 
       expect(result).toEqual(updatedUser);
-      expect(mockRepos.user.update).toHaveBeenCalledWith(
-        { id: TEST_IDIR_USER_1.id },
-        expect.objectContaining({ email: 'newemail@example.com' })
-      );
-    });
-
-    it('should update user when changes detected in fullName', async () => {
-      const updatedUser = { ...TEST_IDIR_USER_1, fullName: 'Doe, Jane' };
-
-      mockRepos.user.findById.mockResolvedValue(TEST_IDIR_USER_1 as never);
-      mockRepos.user.update.mockResolvedValue(updatedUser as never);
-
-      const jwtData: JwtUser = {
-        sub: TEST_IDIR_USER_1.sub,
-        email: TEST_IDIR_USER_1.email,
-        fullName: 'Doe, Jane',
-        firstName: TEST_IDIR_USER_1.firstName,
-        lastName: TEST_IDIR_USER_1.lastName,
-        idp: TEST_IDIR_USER_1.idp,
-        bceidBusinessName: TEST_IDIR_USER_1.bceidBusinessName
-      };
-
-      await updateUser(mockRepos, TEST_IDIR_USER_1.id, jwtData);
-
-      expect(mockRepos.user.update).toHaveBeenCalled();
+      expect(mockRepos.user.update).toHaveBeenCalledTimes(1);
+      expect(mockRepos.user.update).toHaveBeenCalledWith({ id: TEST_IDIR_USER_1.id }, changes);
     });
 
     it('should not change active status, so a deactivated user stays deactivated', async () => {
       const oldUser = { ...TEST_IDIR_USER_1, active: false };
-
       mockRepos.user.findById.mockResolvedValue(oldUser as never);
 
-      const jwtData: JwtUser = {
-        sub: TEST_IDIR_USER_1.sub,
-        email: TEST_IDIR_USER_1.email,
-        fullName: TEST_IDIR_USER_1.fullName,
-        firstName: TEST_IDIR_USER_1.firstName,
-        lastName: TEST_IDIR_USER_1.lastName,
-        idp: TEST_IDIR_USER_1.idp,
-        bceidBusinessName: TEST_IDIR_USER_1.bceidBusinessName
-      };
-
-      const result = await updateUser(mockRepos, TEST_IDIR_USER_1.id, jwtData);
+      const result = await updateUser(mockRepos, TEST_IDIR_USER_1.id, TEST_JWT_USER);
 
       expect(result).toEqual(oldUser);
       expect(mockRepos.user.update).not.toHaveBeenCalled();
     });
 
     it('should create identity provider if idp is provided and does not exist when updating', async () => {
-      const oldUser = { ...TEST_IDIR_USER_1, idp: null };
-      const updatedUser = { ...TEST_IDIR_USER_1, idp: IdentityProviderKind.AZUREIDIR };
+      mockRepos.user.findById.mockResolvedValue({ ...TEST_IDIR_USER_1, idp: null } as never);
+      mockRepos.user.update.mockResolvedValue(TEST_IDIR_USER_1 as never);
 
-      mockRepos.user.findById.mockResolvedValue(oldUser as never);
-      mockRepos.user.update.mockResolvedValue(updatedUser as never);
+      await updateUser(mockRepos, TEST_IDIR_USER_1.id, TEST_JWT_USER);
 
-      const jwtData: JwtUser = {
-        sub: TEST_IDIR_USER_1.sub,
-        email: TEST_IDIR_USER_1.email,
-        fullName: TEST_IDIR_USER_1.fullName,
-        firstName: TEST_IDIR_USER_1.firstName,
-        lastName: TEST_IDIR_USER_1.lastName,
-        idp: IdentityProviderKind.AZUREIDIR,
-        bceidBusinessName: TEST_IDIR_USER_1.bceidBusinessName
-      };
-
-      await updateUser(mockRepos, TEST_IDIR_USER_1.id, jwtData);
-
+      expect(mockRepos.identityProvider.createIfNotExists).toHaveBeenCalledTimes(1);
       expect(mockRepos.identityProvider.createIfNotExists).toHaveBeenCalledWith(
         { idp: IdentityProviderKind.AZUREIDIR },
         { idp: IdentityProviderKind.AZUREIDIR }
       );
-      expect(mockRepos.user.update).toHaveBeenCalled();
+      expect(mockRepos.user.update).toHaveBeenCalledTimes(1);
+      expect(mockRepos.user.update).toHaveBeenCalledWith(
+        { id: TEST_IDIR_USER_1.id },
+        { idp: IdentityProviderKind.AZUREIDIR }
+      );
     });
 
     it('should throw 404 when user not found', async () => {
       mockRepos.user.findById.mockResolvedValue(null as never);
 
-      const jwtData: JwtUser = {
-        sub: 'some-sub',
-        email: 'test@example.com',
-        fullName: 'Test User',
-        firstName: 'Test',
-        lastName: 'User',
-        idp: null,
-        bceidBusinessName: null
-      };
-
-      try {
-        await updateUser(mockRepos, 'nonexistent-user-id', jwtData);
-        expect(true).toBe(false); // Fail if it reaches here
-      } catch (error: unknown) {
-        expect((error as { status: number }).status).toBe(404);
-      }
-    });
-
-    it('should update multiple user properties at once', async () => {
-      const updatedUser = {
-        ...TEST_IDIR_USER_1,
-        email: 'changed@example.com',
-        fullName: 'Doe, John Changed',
-        firstName: 'John',
-        lastName: 'Doe Changed'
-      };
-
-      mockRepos.user.findById.mockResolvedValue(TEST_IDIR_USER_1 as never);
-      mockRepos.user.update.mockResolvedValue(updatedUser as never);
-
-      const jwtData: JwtUser = {
-        sub: TEST_IDIR_USER_1.sub,
-        email: 'changed@example.com',
-        fullName: 'Doe, John Changed',
-        firstName: 'John',
-        lastName: 'Doe Changed',
-        idp: TEST_IDIR_USER_1.idp,
-        bceidBusinessName: TEST_IDIR_USER_1.bceidBusinessName
-      };
-
-      await updateUser(mockRepos, TEST_IDIR_USER_1.id, jwtData);
-
-      expect(mockRepos.user.update).toHaveBeenCalled();
-      const updateCall = mockRepos.user.update.mock.calls[0]?.[1];
-      expect(updateCall?.email).toBe('changed@example.com');
-      expect(updateCall?.fullName).toBe('Doe, John Changed');
-      expect(updateCall?.lastName).toBe('Doe Changed');
+      await expect(updateUser(mockRepos, 'nonexistent-user-id', TEST_JWT_USER)).rejects.toMatchObject({ status: 404 });
     });
   });
 });

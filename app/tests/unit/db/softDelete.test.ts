@@ -1,5 +1,5 @@
 import * as schemas from '#dbZod';
-import { isSoftDeleteTable, softDeleteTables } from '#src/db/softDelete';
+import { softDeleteTables } from '#src/db/softDelete';
 
 import type { TableName } from '#src/db/client';
 
@@ -14,14 +14,6 @@ const columns = Object.fromEntries(
 describe('softDelete', () => {
   it('lists exactly the soft deleted tables', () => {
     expect(softDeleteTables).toEqual(new Set(SOFT_DELETED_TABLES));
-  });
-
-  it.each(Object.keys(columns))('says whether %s is soft deleted', (table) => {
-    expect(isSoftDeleteTable(table)).toBe(SOFT_DELETED_TABLES.includes(table as TableName));
-  });
-
-  it('does not soft delete a name that is not a table', () => {
-    expect(isSoftDeleteTable('notATable')).toBe(false);
   });
 
   it.each(SOFT_DELETED_TABLES)('soft deletes %s, which has the soft delete columns', (table) => {

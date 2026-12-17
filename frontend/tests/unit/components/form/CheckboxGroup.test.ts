@@ -60,10 +60,12 @@ describe('CheckboxGroup', () => {
 
     it('removes an unticked option', async () => {
       const { form, boxes } = mountCheckboxGroup({}, { initialValues: { [testName]: ['news', 'events'] } });
+      expect(boxes.map((box) => box.attributes('aria-checked'))).toEqual(['true', 'true']);
 
       await boxes[0]!.trigger('click');
 
       expect(form.values[testName]).toEqual(['events']);
+      expect(boxes.map((box) => box.attributes('aria-checked'))).toEqual(['false', 'true']);
     });
 
     it('marks the field as touched when focus leaves it', async () => {

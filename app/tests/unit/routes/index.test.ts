@@ -8,26 +8,10 @@ const app = express();
 app.use(router);
 
 describe('GET /', () => {
-  it('should return the root endpoints', async () => {
+  it('should return the root endpoints and git revision', async () => {
     const response = await request(app).get('/');
     expect(response.status).toBe(200);
-    expect(response.body).toEqual(
-      expect.objectContaining({
-        endpoints: ['/live', '/ready', '/v1'],
-        gitRev: expect.anything(),
-        versions: [1]
-      })
-    );
-  });
-
-  it('should return the git revision', async () => {
-    const response = await request(app).get('/');
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual(
-      expect.objectContaining({
-        gitRev: state.gitRev
-      })
-    );
+    expect(response.body).toEqual({ endpoints: ['/live', '/ready', '/v1'], gitRev: state.gitRev, versions: [1] });
   });
 });
 

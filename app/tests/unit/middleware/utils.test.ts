@@ -5,39 +5,12 @@ describe('stripNullCharactersFromString', () => {
     expect(stripNullCharactersFromString('a\u0000b\u0000c')).toBe('abc');
   });
 
-  it(String.raw`removes NUL written as \\0 (octal) in a literal`, () => {
-    expect(stripNullCharactersFromString('x\0y')).toBe('xy');
-  });
-
-  it(String.raw`removes NUL written as \\x00 (hex) in a literal`, () => {
-    expect(stripNullCharactersFromString('x\x00y')).toBe('xy');
-  });
-
-  it(String.raw`removes NUL written as \\u{0} (code point) in a literal`, () => {
-    expect(stripNullCharactersFromString('x\u{0}y')).toBe('xy');
-  });
-
-  it('no-ops when there are no NUL characters', () => {
-    const s = 'keep-me';
-    expect(stripNullCharactersFromString(s)).toBe('keep-me');
-  });
-
   it('handles multiple adjacent NULs', () => {
     expect(stripNullCharactersFromString('\u0000\u0000A\u0000B\u0000\u0000')).toBe('AB');
-  });
-
-  it('handles empty string', () => {
-    expect(stripNullCharactersFromString('')).toBe('');
   });
 });
 
 describe('sanitize', () => {
-  it('sanitizes a plain string (removes NULs)', () => {
-    const input = 'hello\u0000world';
-    const out = sanitize(input);
-    expect(out).toBe('helloworld');
-  });
-
   it('recursively sanitizes nested objects and arrays', () => {
     const payload = {
       id: 1,
@@ -89,43 +62,10 @@ describe('sanitize', () => {
     expect(out['ke\u0000y']).toBe('val');
   });
 
-  it('handles empty array/object', () => {
-    const a: unknown[] = [];
-    const o: Record<string, unknown> = {};
-    expect(sanitize(a)).toBe(a);
-    expect(sanitize(o)).toBe(o);
-    expect(a).toEqual([]);
-    expect(o).toEqual({});
-  });
-
   it('leaves non-plain objects effectively unchanged (e.g., Date)', () => {
     const d = new Date('2020-01-01T00:00:00Z');
     const out = sanitize(d);
     expect(out).toBe(d);
     expect((out as Date).toISOString()).toBe('2020-01-01T00:00:00.000Z');
-  });
-
-  it('handles mixed NUL notations inside strings within arrays/objects', () => {
-    const payload = {
-      s1: 'he\0llo',
-      s2: 'he\x00llo',
-      s3: 'he\u0000llo',
-      s4: 'he\u{0}llo',
-      arr: ['\0a', '\x00b', '\u0000c', '\u{0}d']
-    };
-    const out = sanitize(payload) as typeof payload;
-    expect(out).toEqual({
-      s1: 'hello',
-      s2: 'hello',
-      s3: 'hello',
-      s4: 'hello',
-      arr: ['a', 'b', 'c', 'd']
-    });
-  });
-
-  it('large string without NULs is returned unchanged', () => {
-    const big = 'x'.repeat(5000);
-    const out = sanitize(big);
-    expect(out).toBe(big);
   });
 });

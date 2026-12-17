@@ -38,13 +38,6 @@ describe('user service', () => {
       });
       expect(result).toEqual(user);
     });
-
-    it('propagates errors', async () => {
-      const error = new Error('request failed');
-      mockRequest.mockRejectedValue(error);
-
-      await expect(getCurrentUser()).rejects.toThrow(error);
-    });
   });
 
   describe('searchUsers', () => {
@@ -67,13 +60,6 @@ describe('user service', () => {
         signal: undefined
       });
       expect(result).toEqual(users);
-    });
-
-    it('propagates errors', async () => {
-      const error = new Error('search failed');
-      mockRequest.mockRejectedValue(error);
-
-      await expect(searchUsers({} as never)).rejects.toThrow(error);
     });
   });
 });

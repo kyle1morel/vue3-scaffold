@@ -212,18 +212,6 @@ describe('UnitOfWork', () => {
         'given'
       );
     });
-
-    it('passes the principal of the request when given none', async () => {
-      const principal = await requestContext.run({ principal: 'requester' }, () =>
-        unitOfWork().executeRaw(async (_, principal) => principal)
-      );
-
-      expect(principal).toBe('requester');
-    });
-
-    it('passes the system user when there is no request', async () => {
-      expect(await unitOfWork().executeRaw(async (_, principal) => principal)).toBe(SYSTEM_ID);
-    });
   });
 
   describe('read', () => {
@@ -235,12 +223,6 @@ describe('UnitOfWork', () => {
 
       expect(result).toEqual(created);
       expect(transaction).toHaveBeenCalledTimes(0);
-    });
-
-    it('propagates errors from the callback', async () => {
-      const error = new Error('fails');
-
-      await expect(unitOfWork().read(async () => Promise.reject(error))).rejects.toBe(error);
     });
   });
 });

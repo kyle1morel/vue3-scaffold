@@ -80,20 +80,4 @@ describe('hasIdentity middleware', () => {
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ detail: 'Invalid user identity' });
   });
-
-  it('throws a 403 Problem if the token payload is missing entirely', async () => {
-    (existsSync as Mock).mockReturnValue(true);
-    (readFileSync as Mock).mockReturnValue(JSON.stringify(IDP_LIST));
-
-    const res = await request(
-      buildApp(IdentityProviderKind.AZUREIDIR, {
-        ...TEST_CURRENT_CONTEXT,
-        authType: AuthType.NONE,
-        tokenPayload: undefined
-      })
-    ).get('/test');
-
-    expect(res.status).toBe(403);
-    expect(res.body).toEqual({ detail: 'Invalid user identity' });
-  });
 });

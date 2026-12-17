@@ -14,12 +14,8 @@ describe('Problem', () => {
     expect(problem.type).toBe('https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404');
   });
 
-  it('should throw an error if status is garbage', () => {
-    expect(() => new Problem(0)).toThrow('"status" must be a valid HTTP Error Status Code ([RFC7231], Section 6)');
-  });
-
-  it('should throw an error if status is invalid', () => {
-    expect(() => new Problem(200)).toThrow('"status" must be a valid HTTP Error Status Code ([RFC7231], Section 6)');
+  it.each([0, 200])('should throw an error for the status %i, which is not an error status', (status) => {
+    expect(() => new Problem(status)).toThrow('"status" must be a valid HTTP Error Status Code ([RFC7231], Section 6)');
   });
 
   it('should throw an error if title is missing and cannot be determined', () => {
@@ -33,15 +29,6 @@ describe('Problem', () => {
     expect(problem.title).toBe('Unprocessable Entity');
     expect(problem.detail).toBeUndefined();
     expect(problem.type).toBe('https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/422');
-  });
-
-  it('should default type to about:blank if not provided', () => {
-    const problem = new Problem(404, { title: 'Not Found' });
-
-    expect(problem.status).toBe(404);
-    expect(problem.title).toBe('Not Found');
-    expect(problem.detail).toBeUndefined();
-    expect(problem.type).toBe('https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404');
   });
 
   it('should include extra properties if provided', () => {
