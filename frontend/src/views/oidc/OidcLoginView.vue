@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { Button, Separator } from '@/components/bcds';
@@ -7,9 +8,41 @@ import { useAuthNStore } from '@/store';
 import { IdentityProviderKind } from '@/utils/enums';
 import { findIdpConfig } from '@/utils/utils';
 
-// Actions
+// State
 const { t } = useI18n();
 
+const publicProviders = computed(() =>
+  [
+    {
+      kind: IdentityProviderKind.BCSC,
+      dataTest: 'bcsc-login-button',
+      login: t('views.oidcLogin.providers.bcsc.login'),
+      register: t('views.oidcLogin.providers.bcsc.register'),
+      registerUrl: 'https://id.gov.bc.ca/account/',
+      requirement: t('views.oidcLogin.providers.bcsc.requirement')
+    },
+    {
+      kind: IdentityProviderKind.BCEID,
+      dataTest: 'bceid-login-button',
+      login: t('views.oidcLogin.providers.basicBceid.login'),
+      register: t('views.oidcLogin.providers.basicBceid.register'),
+      registerUrl: 'https://www.bceid.ca/register/basic/account_details.aspx?type=regular&eServiceType=basic',
+      requirement: t('views.oidcLogin.providers.basicBceid.requirement')
+    },
+    {
+      kind: IdentityProviderKind.BCEIDBUSINESS,
+      dataTest: 'bceid-business-login-button',
+      login: t('views.oidcLogin.providers.businessBceid.login'),
+      register: t('views.oidcLogin.providers.businessBceid.register'),
+      registerUrl: 'https://www.bceid.ca/register/business/getting_started/getting_started.aspx',
+      requirement: t('views.oidcLogin.providers.businessBceid.requirement')
+    }
+  ].filter(({ kind }) => findIdpConfig(kind))
+);
+
+const hasIdir = computed(() => !!findIdpConfig(IdentityProviderKind.AZUREIDIR));
+
+// Actions
 function login(kind: IdentityProviderKind) {
   const idpCfg = findIdpConfig(kind);
   if (idpCfg) useAuthNStore().login(idpCfg.idp);
@@ -25,77 +58,54 @@ function login(kind: IdentityProviderKind) {
       <template #content>
         <div class="flex flex-col justify-center mx-2">
           <Button
+            v-for="provider in publicProviders"
+            :key="provider.kind"
             class="mb-3"
-            data-test="bcsc-login-button"
-            :aria-label="t('views.oidcLogin.providers.bcsc.login')"
-            @click="login(IdentityProviderKind.BCSC)"
+            :data-test="provider.dataTest"
+            :aria-label="provider.login"
+            @click="login(provider.kind)"
           >
-            {{ t('views.oidcLogin.providers.bcsc.login') }}
-          </Button>
-          <Button
-            class="mb-3"
-            data-test="bceid-login-button"
-            :aria-label="t('views.oidcLogin.providers.basicBceid.login')"
-            @click="login(IdentityProviderKind.BCEID)"
-          >
-            {{ t('views.oidcLogin.providers.basicBceid.login') }}
-          </Button>
-          <Button
-            class="mb-3"
-            data-test="bceid-business-login-button"
-            :aria-label="t('views.oidcLogin.providers.businessBceid.login')"
-            @click="login(IdentityProviderKind.BCEIDBUSINESS)"
-          >
-            {{ t('views.oidcLogin.providers.businessBceid.login') }}
+            {{ provider.login }}
           </Button>
 
-          <Separator size="small" />
+          <template v-if="hasIdir">
+            <Separator
+              v-if="publicProviders.length"
+              size="small"
+            />
 
-          <h2 class="mt-0 mb-3">{{ t('views.oidcLogin.headings.internalUsers') }}</h2>
+            <h2 class="mt-0 mb-3">{{ t('views.oidcLogin.headings.internalUsers') }}</h2>
 
-          <Button
-            variant="secondary"
-            class="mb-3"
-            data-test="idir-mfa-login-button"
-            :aria-label="t('views.oidcLogin.providers.idir.login')"
-            @click="login(IdentityProviderKind.AZUREIDIR)"
-          >
-            {{ t('views.oidcLogin.providers.idir.login') }}
-          </Button>
-          <Separator size="small" />
-
-          <h2 class="mt-0 mb-3">{{ t('views.oidcLogin.headings.register') }}</h2>
-          <div class="outline outline-[var(--surface-color-border-default)] rounded-lg p-2 mb-3">
-            <a
-              class="mb-3 mr-1"
-              href="https://id.gov.bc.ca/account/"
-              target="_blank"
+            <Button
+              variant="secondary"
+              class="mb-3"
+              data-test="idir-mfa-login-button"
+              :aria-label="t('views.oidcLogin.providers.idir.login')"
+              @click="login(IdentityProviderKind.AZUREIDIR)"
             >
-              {{ t('views.oidcLogin.providers.bcsc.register') }}
-            </a>
-            <span>{{ t('views.oidcLogin.providers.bcsc.requirement') }}</span>
-          </div>
-          <div class="outline outline-[var(--surface-color-border-default)] rounded-lg p-2 mb-3">
-            <a
-              class="mb-3 mr-1"
-              href="https://www.bceid.ca/register/basic/account_details.aspx?type=regular&eServiceType=basic"
-              target="_blank"
-            >
-              {{ t('views.oidcLogin.providers.basicBceid.register') }}
-            </a>
-            <span>{{ t('views.oidcLogin.providers.basicBceid.requirement') }}</span>
-          </div>
+              {{ t('views.oidcLogin.providers.idir.login') }}
+            </Button>
+          </template>
 
-          <div class="outline outline-[var(--surface-color-border-default)] rounded-lg p-2">
-            <a
-              class="mb-3 mr-1"
-              href="https://www.bceid.ca/register/business/getting_started/getting_started.aspx"
-              target="_blank"
+          <template v-if="publicProviders.length">
+            <Separator size="small" />
+
+            <h2 class="mt-0 mb-3">{{ t('views.oidcLogin.headings.register') }}</h2>
+            <div
+              v-for="provider in publicProviders"
+              :key="provider.kind"
+              class="outline outline-[var(--surface-color-border-default)] rounded-lg p-2 mb-3 last:mb-0"
             >
-              {{ t('views.oidcLogin.providers.businessBceid.register') }}
-            </a>
-            <span>{{ t('views.oidcLogin.providers.businessBceid.requirement') }}</span>
-          </div>
+              <a
+                class="mb-3 mr-1"
+                :href="provider.registerUrl"
+                target="_blank"
+              >
+                {{ provider.register }}
+              </a>
+              <span>{{ provider.requirement }}</span>
+            </div>
+          </template>
         </div>
       </template>
     </Card>
