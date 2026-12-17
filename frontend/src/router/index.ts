@@ -12,7 +12,6 @@ declare module 'vue-router' {
   interface RouteMeta {
     // The route's crumb; nest routes to build a trail, and a view can rename its own with useBreadcrumb.
     breadcrumb?: () => string;
-    hideAppDrawer?: boolean;
     hideBreadcrumb?: boolean;
     requiresAuth?: boolean;
   }
@@ -163,7 +162,8 @@ export default function getRouter() {
         globalThis.sessionStorage.setItem(StorageKey.AUTH, `${to.fullPath}`);
         // vue-router skips afterEach for a navigation that a guard redirects, so end its loading here.
         appStore.endDeterminateLoading();
-        return { name: RouteName.OIDC_LOGIN };
+        // The SDG header reads return-to from the page the visitor lands on, for its "Back to SDG" link.
+        return { name: RouteName.OIDC_LOGIN, query: { 'return-to': to.query['return-to'] } };
       }
     }
   });

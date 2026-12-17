@@ -180,8 +180,8 @@ should still be driven via real `piniaState` per the rule above.
 Every spec defines exactly one local factory that wraps the appropriate
 shared utility above with that file's own defaults (props, piniaState,
 stubs, provide, etc). Name it **`mount` + the component's name** --
-e.g. `mountCancelButton`, `mountHeaderMenu`,
-`mountAppDrawer`. The pattern is fixed; the name itself
+e.g. `mountCancelButton`, `mountSdgHeader`,
+`mountBreadcrumb`. The pattern is fixed; the name itself
 isn't -- every spec should be immediately recognizable as
 "`mount` + whatever this file is testing."
 

@@ -1,7 +1,9 @@
 import express from 'express';
 import request from 'supertest';
 
-import { errorHandler } from '../../app.ts';
+import app, { errorHandler } from '../../app.ts';
+import { state } from '../../state.ts';
+import { SDG_LOADERS } from '#src/utils/constants';
 
 // Mocks
 
@@ -41,6 +43,28 @@ beforeEach(() => {
 });
 
 // Tests
+
+describe('app', () => {
+  it('gives the frontend the SDG loader and lets the page load it', async () => {
+    state.ready = true;
+
+    const response = await request(app).get('/config');
+    const policy = Object.fromEntries(
+      response.headers['content-security-policy']!.split(';').map((directive) => {
+        const [name, ...sources] = directive.split(' ');
+        return [name, sources];
+      })
+    );
+
+    expect(response.body.sdgLoader).toEqual(SDG_LOADERS.test);
+    expect(policy['script-src']).toContain(new URL(SDG_LOADERS.test.src).origin);
+    expect(policy['connect-src']).toEqual([
+      "'self'",
+      new URL(process.env.FRONTEND_OIDC_AUTHORITY!).origin,
+      new URL(SDG_LOADERS.test.src).origin
+    ]);
+  });
+});
 
 describe('errorHandler', () => {
   it('returns a generic 500 for an unknown error and logs the original', async () => {

@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
 
-import HeaderMenu from './HeaderMenu.vue';
-import { Footer, Header } from '@/components/bcds';
-import { AppDrawer } from '@/components/layout';
-import { RouteName } from '@/utils/enums';
+import SdgFooter from './SdgFooter.vue';
+import SdgHeader from './SdgHeader.vue';
 
 // Composables
 const { t } = useI18n();
-const route = useRoute();
 
 // Actions
 
@@ -21,40 +17,37 @@ function skipToMain() {
 
 <template>
   <div class="flex flex-col h-screen">
-    <Header
-      class="px-4 min-[576px]:px-8"
-      :title="t('app.name')"
+    <!-- The SDG header has no skip link, so this comes before it, hidden until focused -->
+    <a
+      class="skip-link sr-only focus:not-sr-only"
+      href="#main-content"
+      @click.prevent="skipToMain"
     >
-      <template #logo>
-        <router-link :to="{ name: RouteName.HOME }">
-          <img
-            src="@/assets/images/BCID_H_rgb_pos.svg"
-            class="block w-[129px] min-w-[129px]"
-            :alt="t('app.logoAlt')"
-          />
-        </router-link>
-      </template>
-      <template #skipLinks>
-        <a
-          href="#main-content"
-          @click.prevent="skipToMain"
-        >
-          {{ t('components.header.skipToMain') }}
-        </a>
-      </template>
-      <HeaderMenu />
-      <AppDrawer v-if="!route.meta.hideAppDrawer" />
-    </Header>
+      {{ t('components.appLayout.skipToMain') }}
+    </a>
 
-    <!-- Main views; focusable so the header's skip link can move focus here -->
+    <SdgHeader class="shrink-0" />
+
+    <!-- Main views; focusable so the skip link can move focus here. Its margin lines up with the header's contents. -->
     <main
       id="main-content"
-      class="m-4 min-[576px]:mx-8 flex-auto focus:outline-none"
+      class="m-4 flex-auto focus:outline-none"
       tabindex="-1"
     >
       <slot name="main" />
     </main>
 
-    <Footer class="mt-8 shrink-0" />
+    <SdgFooter class="mt-8 shrink-0" />
   </div>
 </template>
+
+<style scoped>
+.skip-link:focus {
+  position: fixed;
+  top: var(--layout-margin-xsmall);
+  left: var(--layout-margin-medium);
+  z-index: 1000;
+  padding: var(--layout-padding-xsmall) var(--layout-padding-medium);
+  background-color: var(--surface-color-forms-default);
+}
+</style>

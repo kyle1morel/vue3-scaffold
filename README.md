@@ -35,7 +35,7 @@ frontend/                  - Frontend Root
 │   │   ├── bcds/          - BC Design System components, built on Reka
 │   │   ├── common/        - Shared app components
 │   │   ├── form/          - vee-validate form fields built on bcds
-│   │   └── layout/        - Page shell: header, footer, drawer
+│   │   └── layout/        - Page shell: SDG header and footer, breadcrumb
 │   ├── composables/       - Common composition elements
 │   ├── locales/           - i18n messages
 │   ├── router/            - Router Layer

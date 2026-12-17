@@ -21,7 +21,12 @@ export default defineConfig({
   define: {
     'import.meta.env.APP_VERSION': JSON.stringify(pkg.version)
   },
-  plugins: [tailwindcss(), vue(), vueDevTools(), vueJsx()],
+  plugins: [
+    tailwindcss(),
+    vue({ template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith('sdg-') } } }),
+    vueDevTools(),
+    vueJsx()
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

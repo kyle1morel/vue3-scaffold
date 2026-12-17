@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
 
+import { SDG_LOADERS } from '#src/utils/constants';
 import { getLogger } from '#src/utils/log';
 
 import type { IdentityProviderKind } from './enums.ts';
@@ -122,6 +123,15 @@ export function omit<Data extends object, Keys extends keyof Data>(data: Data, k
   }
 
   return result as Omit<Data, Keys>;
+}
+
+/**
+ * Gets the script that loads the SDG header and footer. Only production uses SDG's production release, so other
+ * environments see SDG's changes first.
+ * @returns The script's URL and integrity hash.
+ */
+export function getSdgLoader(): { src: string; integrity: string } {
+  return process.env.SERVER_ENV === 'prod' ? SDG_LOADERS.prod : SDG_LOADERS.test;
 }
 
 /**

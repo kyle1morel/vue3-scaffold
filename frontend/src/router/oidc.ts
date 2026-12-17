@@ -5,7 +5,7 @@ import type { RouteRecordRaw } from 'vue-router';
 const routes: RouteRecordRaw[] = [
   {
     path: '/oidc',
-    meta: { hideBreadcrumb: true, hideAppDrawer: true },
+    meta: { hideBreadcrumb: true },
     children: [
       {
         path: 'callback',

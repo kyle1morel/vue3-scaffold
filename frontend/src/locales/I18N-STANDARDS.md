@@ -38,17 +38,17 @@ localized, because formats differ between locales.
 The file has exactly five top-level groups. Don't add another without
 updating this document.
 
-| Group        | Use for                                                                      | Example                     |
-| ------------ | ---------------------------------------------------------------------------- | --------------------------- |
-| `app`        | Text about the application itself                                            | `app.name`, `app.logoAlt`   |
-| `components` | Text owned by one shared component in `src/components`                       | `components.footer.privacy` |
-| `ui`         | Generic text any component can use: actions, loading, errors, toast prefixes | `ui.actions.cancel`         |
-| `validation` | Validation message templates                                                 | `validation.required`       |
-| `views`      | Text owned by one view in `src/views`                                        | `views.developer.title`     |
+| Group        | Use for                                                                      | Example                        |
+| ------------ | ---------------------------------------------------------------------------- | ------------------------------ |
+| `app`        | Text about the application itself                                            | `app.name`                     |
+| `components` | Text owned by one shared component in `src/components`                       | `components.sdgFooter.privacy` |
+| `ui`         | Generic text any component can use: actions, loading, errors, toast prefixes | `ui.actions.cancel`            |
+| `validation` | Validation message templates                                                 | `validation.required`          |
+| `views`      | Text owned by one view in `src/views`                                        | `views.developer.title`        |
 
 Under `components` and `views`, the key is the component or view name in
-camelCase, without a `View` suffix: `AppDrawer.vue` uses
-`components.appDrawer`, and `DemoFormView.vue` uses `views.demoForm`.
+camelCase, without a `View` suffix: `SdgHeader.vue` uses
+`components.sdgHeader`, and `DemoFormView.vue` uses `views.demoForm`.
 
 ## Ownership and reuse
 
@@ -147,7 +147,7 @@ const provinces = [
 ```
 
 Don't store keys in data to translate later, for example a menu item
-with `label: 'components.appDrawer.home'`. Call `t()` where the data is
+with `label: 'components.sdgHeader.home'`. Call `t()` where the data is
 built, so the key appears in full where it's used.
 
 ## Dynamic keys

@@ -12,7 +12,7 @@ import router from '#src/routes/index';
 import { Problem } from '#src/utils/index';
 import { DEFAULTCORS } from '#src/utils/constants';
 import { getLogger, httpLogger } from '#src/utils/log';
-import { readIdpList } from '#src/utils/utils';
+import { getSdgLoader, readIdpList } from '#src/utils/utils';
 import { state } from './state.ts';
 
 import type { NextFunction, Request, Response } from 'express';
@@ -22,6 +22,10 @@ const log = getLogger(import.meta.filename);
 
 // Helmet types res as a plain ServerResponse, but Express hands it the full Response.
 const cspNonce = (_req: IncomingMessage, res: ServerResponse): string => `'nonce-${(res as Response).locals.cspNonce}'`;
+
+const oidcOrigin = new URL(process.env.FRONTEND_OIDC_AUTHORITY!).origin;
+const sdgLoader = getSdgLoader();
+const sdgOrigin = new URL(sdgLoader.src).origin;
 
 const appRouter = express.Router();
 const app = express();
@@ -54,10 +58,12 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
-        'default-src': ["'self'", new URL(process.env.FRONTEND_OIDC_AUTHORITY!).origin],
+        'default-src': ["'self'", oidcOrigin],
+        // The SDG loader fetches its signed manifest, then adds the script it names
+        'connect-src': ["'self'", oidcOrigin, sdgOrigin],
         'img-src': ["'self'", 'data:'],
         'media-src': ["'self'", 'data:', cspNonce],
-        'script-src': ["'self'", cspNonce]
+        'script-src': ["'self'", cspNonce, sdgOrigin]
       }
     }
   })
@@ -98,7 +104,8 @@ appRouter.get('/config', (_req: Request, res: Response, next: NextFunction): voi
         clientId: process.env.FRONTEND_OIDC_CLIENTID
       },
       gitRev: state.gitRev,
-      idpList: readIdpList()
+      idpList: readIdpList(),
+      sdgLoader
     });
   } catch (err) {
     next(err);

@@ -1,0 +1,36 @@
+/*
+ * From SDG's shared-ui, which keeps these rules valid for all of v1. Until its script defines the elements, they hold
+ * the header's height, so the page doesn't shift, and hide the links passed to both, so they don't flash unstyled.
+ * https://github.com/bcgov/sdg/tree/main/packages/shared-ui
+ */
+sdg-header:not(:defined) {
+  display: block;
+  height: 104px;
+  background: linear-gradient(
+    to bottom,
+    var(--surface-color-background-light-gray, #faf9f8) 0 47px,
+    var(--surface-color-border-default, #d8d8d8) 47px 48px,
+    var(--surface-color-background-white, #ffffff) 48px 103px,
+    var(--surface-color-border-default, #d8d8d8) 103px 104px
+  );
+}
+
+@media (max-width: 575.98px) {
+  sdg-header[site-title]:not([site-title='']):not(:defined) {
+    height: 142px;
+    background: linear-gradient(
+      to bottom,
+      var(--surface-color-background-light-gray, #faf9f8) 0 47px,
+      var(--surface-color-border-default, #d8d8d8) 47px 48px,
+      var(--surface-color-background-white, #ffffff) 48px 103px,
+      var(--surface-color-border-default, #d8d8d8) 103px 104px,
+      var(--surface-color-background-white, #ffffff) 104px 141px,
+      var(--surface-color-border-default, #d8d8d8) 141px 142px
+    );
+  }
+}
+
+sdg-header:not(:defined) > *,
+sdg-footer:not(:defined) > * {
+  display: none;
+}

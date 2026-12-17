@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import getRouter from '@/router';
 import { useAppStore } from '@/store';
-import { RouteName } from '@/utils/enums';
+import { RouteName, StorageKey } from '@/utils/enums';
 
 import { mockAuthNStore, resetMockAuthNStore } from '../../mockAuthNStore';
 
@@ -47,6 +47,19 @@ afterEach(() => {
 // Tests
 
 describe('router', () => {
+  describe('authentication guard', () => {
+    it('keeps only return-to when it redirects to the login page', async () => {
+      const entry = '/components?tab=1&return-to=/services?q=x';
+      getUser.mockResolvedValue(null);
+      const router = getRouter();
+
+      await router.push(entry);
+
+      expect(router.currentRoute.value.fullPath).toBe('/oidc/login?return-to=/services?q=x');
+      expect(sessionStorage.getItem(StorageKey.AUTH)).toBe(entry);
+    });
+  });
+
   describe('loading indicator', () => {
     it('ends loading for a navigation the auth guard redirects', async () => {
       getUser.mockResolvedValue(null);

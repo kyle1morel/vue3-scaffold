@@ -42,7 +42,7 @@ Install the extensions recommended in [.vscode/extensions.json](../.vscode/exten
 | `src/components/bcds`   | Components named and shaped after the BC Design System, such as `Button`, `TextField` and `Tag`, most built on Reka |
 | `src/components/form`   | vee-validate fields: each binds one `bcds` component to a form field with `useField(name)`                          |
 | `src/components/common` | Shared app components, such as `CopyToClipboard` and `DataTable` with its `Column`s                                 |
-| `src/components/layout` | The page shell: header and its menu, breadcrumb, footer, drawer, confirm dialog and loading indicators              |
+| `src/components/layout` | The page shell: SDG header and footer, breadcrumb, confirm dialog and loading indicators                            |
 
 Reka stays behind `src/components`, so views only ever use our own components, and Reka could be replaced later
 without touching them. ESLint fails any file outside `src/components` that imports `reka-ui`. Colours come from the BC

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 
+import { SDG_LOADERS } from '#src/utils/constants';
 import { AuthType, IdentityProviderKind } from '#src/utils/enums';
 import * as utils from '#src/utils/utils';
 
@@ -204,6 +205,21 @@ describe('utils', () => {
       const result = utils.getIdpAttributesByKind('non-existent-kind' as unknown as IdentityProviderKind);
 
       expect(result).toBeUndefined();
+    });
+  });
+
+  describe('getSdgLoader', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it.each([
+      ['prod', SDG_LOADERS.prod],
+      ['dev', SDG_LOADERS.test]
+    ])('returns the loader for SERVER_ENV %s', (env, loader) => {
+      vi.stubEnv('SERVER_ENV', env);
+
+      expect(utils.getSdgLoader()).toEqual(loader);
     });
   });
 

@@ -33,7 +33,8 @@ const baseConfig = {
   gitRev: 'abc123',
   idpList: [],
   apiPath: 'api/v1',
-  oidc: {}
+  oidc: {},
+  sdgLoader: { src: '', integrity: '' }
 } as Config;
 
 const expiredUser = { access_token: 'old-token', expired: true };

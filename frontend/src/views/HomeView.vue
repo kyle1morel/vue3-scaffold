@@ -2,22 +2,19 @@
 import { storeToRefs } from 'pinia';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
 
-import { Button } from '@/components/bcds';
 import { useAuthNStore } from '@/store';
 import { RouteName } from '@/utils/enums';
 
 // Composables
 const { t } = useI18n();
-const router = useRouter();
 
 // Store
 const { getIsAuthenticated } = storeToRefs(useAuthNStore());
 
 // State
 
-// TODO: Shares its pages with the app drawer's menu; derive both from one list if they drift.
+// TODO: Shares its pages with the header's links; derive both from one list if they drift.
 const tour = computed(() => [
   {
     description: t('views.home.tour.demoForm'),
@@ -62,12 +59,6 @@ const tour = computed(() => [
             <p>{{ page.description }}</p>
           </li>
         </ul>
-        <Button
-          v-else
-          class="home-action"
-          :label="t('ui.actions.logIn')"
-          @click="router.push({ name: RouteName.OIDC_LOGIN })"
-        />
       </div>
     </div>
   </div>
@@ -124,23 +115,6 @@ p {
 
   p {
     margin: 0;
-  }
-}
-
-// A white button stands out on the blue panel.
-.home-action {
-  width: 12.5rem;
-  background-color: var(--theme-gray-white);
-  color: var(--theme-primary-blue);
-
-  &:hover {
-    background-color: var(--surface-color-tertiary-button-hover);
-  }
-
-  &:focus-visible {
-    outline: 3px solid var(--typography-color-primary-invert);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 3px rgba(252, 186, 25, 0.5);
   }
 }
 </style>

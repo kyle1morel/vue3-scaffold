@@ -86,6 +86,8 @@ export default defineConfig([
         }
       ],
       'vue/html-indent': 'off',
+      // Custom elements use the native slot attribute, which v-slot doesn't replace
+      'vue/no-deprecated-slot-attribute': ['error', { ignoreParents: ['sdg-header', 'sdg-footer'] }],
       'vue/multi-word-component-names': process.env.NODE_ENV === 'production' ? 'warn' : 'off',
       'vue/singleline-html-element-content-newline': 'off'
     }

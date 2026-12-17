@@ -2,7 +2,6 @@ import { config, library } from '@fortawesome/fontawesome-svg-core';
 import {
   faAnglesLeft,
   faAnglesRight,
-  faBars,
   faCalendar,
   faCheck,
   faChevronDown,
@@ -18,13 +17,11 @@ import {
   faMagnifyingGlass,
   faMinus,
   faPlus,
-  faRightFromBracket,
   faSort,
   faSortDown,
   faSortUp,
   faTrash,
   faTriangleExclamation,
-  faUser,
   faXmark
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
@@ -37,11 +34,13 @@ import i18n from '@/i18n';
 import getRouter from '@/router';
 import { AuthService, refreshConfig } from '@/services';
 import { StorageKey } from '@/utils/enums';
+import { loadSdgElements } from '@/utils/sdg';
 import { showError } from '@/utils/utils';
 
 import '@bcgov/bc-sans/css/BC_Sans.css';
 import '@bcgov/design-tokens/css/variables.css';
 import '@/assets/main.css';
+import '@/assets/sdg.css';
 
 // main.css loads FontAwesome's styles in the base layer; added unlayered, they'd beat every component's icon sizes.
 config.autoAddCss = false;
@@ -54,7 +53,6 @@ function initializeApp(): void {
   library.add(
     faAnglesLeft,
     faAnglesRight,
-    faBars,
     faCalendar,
     faCheck,
     faChevronDown,
@@ -70,13 +68,11 @@ function initializeApp(): void {
     faMagnifyingGlass,
     faMinus,
     faPlus,
-    faRightFromBracket,
     faSort,
     faSortDown,
     faSortUp,
     faTrash,
     faTriangleExclamation,
-    faUser,
     faXmark
   );
 
@@ -110,7 +106,8 @@ function initializeApp(): void {
  * @param next - Optional callback function.
  */
 async function initializeServices(next?: () => void): Promise<void> {
-  await refreshConfig();
+  const { sdgLoader } = await refreshConfig();
+  loadSdgElements(sdgLoader);
   await AuthService.init();
   if (next) next();
 }

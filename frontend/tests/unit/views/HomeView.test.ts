@@ -5,7 +5,6 @@ import HomeView from '@/views/HomeView.vue';
 
 import { expectNoAxeViolations } from '../../expectNoAxeViolations';
 import { mockAuthNStore, resetMockAuthNStore } from '../../mockAuthNStore';
-import { mockRouter, resetMockRouter } from '../../mockRouter';
 import { mountComponent } from '../../mountComponent';
 
 // Mocks
@@ -13,10 +12,6 @@ import { mountComponent } from '../../mountComponent';
 vi.mock('@/store/authnStore', () => ({
   default: () => mockAuthNStore,
   useAuthNStore: () => mockAuthNStore
-}));
-
-vi.mock('vue-router', () => ({
-  useRouter: () => mockRouter
 }));
 
 // Fixtures
@@ -31,21 +26,16 @@ function mountHomeView() {
 
 beforeEach(() => {
   resetMockAuthNStore();
-  resetMockRouter();
 });
 
 // Tests
 
 describe('HomeView', () => {
-  describe('user interaction', () => {
-    it('goes to the login page when logged out', async () => {
+  describe('rendering', () => {
+    it('shows no links when logged out', () => {
       const { wrapper } = mountHomeView();
-      const button = wrapper.find('button');
 
-      expect(button.text()).toBe('Log in');
-      await button.trigger('click');
-
-      expect(mockRouter.push).toHaveBeenCalledWith({ name: RouteName.OIDC_LOGIN });
+      expect(wrapper.findAllComponents(RouterLinkStub)).toHaveLength(0);
     });
 
     it('links to each demo page when logged in', () => {
@@ -53,7 +43,6 @@ describe('HomeView', () => {
 
       const { wrapper } = mountHomeView();
 
-      expect(wrapper.find('button').exists()).toBe(false);
       expect(wrapper.findAllComponents(RouterLinkStub).map((link) => link.props('to'))).toEqual([
         { name: RouteName.DEMO_FORM },
         { name: RouteName.SUBMISSIONS },
@@ -64,7 +53,11 @@ describe('HomeView', () => {
   });
 
   describe('accessibility', () => {
-    it('has no axe violations', async () => {
+    it.each([
+      ['out', false],
+      ['in', true]
+    ])('has no axe violations when logged %s', async (_, isAuthenticated) => {
+      mockAuthNStore.getIsAuthenticated.value = isAuthenticated;
       const { wrapper } = mountHomeView();
 
       await expectNoAxeViolations(wrapper.element);
